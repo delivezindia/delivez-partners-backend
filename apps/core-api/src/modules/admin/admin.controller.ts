@@ -60,7 +60,7 @@ export class AdminController {
   }
 
   @Get('me')
-  @AdminRoles(...ROLES.READ, 'ACCOUNT_MANAGER')
+  @AdminRoles(...ROLES.READ, 'ACCOUNT_MANAGER', 'DISPATCHER')
   me(@CurrentAdmin() admin: AdminContext) {
     return this.admin.me(admin);
   }

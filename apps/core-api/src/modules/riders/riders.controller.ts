@@ -7,10 +7,10 @@ import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { ApiError } from '../../common/api-exception.filter';
 import { ALLOWED_UPLOAD_TYPES, MAX_UPLOAD_BYTES } from '../files/storage.service';
 import { Apps, CurrentUser, Public } from '../identity/auth.decorators';
-import { RIDER_OPTIONS, STEP_NAMES, STEPS, type StepName } from './rider-options';
+import { AGENT_MODULES, DOC_TYPES, RIDER_OPTIONS, STEP_NAMES, STEPS, type StepName } from './rider-options';
 import { RiderRegistrationService } from './rider-registration.service';
 
-const docType = z.enum(['PHOTO', 'DRIVING_LICENCE', 'VEHICLE_RC', 'VEHICLE_INSURANCE', 'BANK_PROOF']);
+const docType = z.enum(DOC_TYPES, { errorMap: () => ({ message: `Unknown document. Use one of: ${DOC_TYPES.join(', ')}` }) });
 const presignSchema = z.object({
   type: docType,
   contentType: z.enum(Object.keys(ALLOWED_UPLOAD_TYPES) as [string, ...string[]], { errorMap: () => ({ message: 'Upload a JPG, PNG, WEBP or PDF file' }) }),
@@ -20,8 +20,11 @@ const attachSchema = z.object({ type: docType, fileKey: z.string().min(10).max(2
 const submitSchema = z.object({ consent: z.literal(true, { errorMap: () => ({ message: 'Please confirm accuracy and consent to continue.' }) }) });
 
 /**
- * Delivery partner app (Delivez Agent): sign-up after OTP login.
- * Login / refresh / logout use /v1/auth/* with app "RIDER"; then GET /v1/rider/me says which screen to open.
+ * Delivery partner app (Delivez Agent, Flutter): partner registration after OTP login.
+ * Login / refresh / logout use /v1/auth/* with app "RIDER"; then GET /v1/rider/me says which screen to open
+ * (REGISTER = the app's OtpNeedsRegistration, HOME = OtpSignedIn with `account`).
+ * Steps follow the app: personal-info → work-tech → legal-vehicle → hyperlocal (only with the Hyperlocal service)
+ * → safety-compliance → documents → training-role → submit.
  */
 @ApiTags('rider')
 @ApiBearerAuth()
@@ -30,17 +33,27 @@ const submitSchema = z.object({ consent: z.literal(true, { errorMap: () => ({ me
 export class RidersController {
   constructor(private readonly reg: RiderRegistrationService) {}
 
-  /** next = REGISTER (fill / fix the application) · STATUS (with ops, or rejected) · HOME (approved) · RESTRICTED (suspended). */
+  /**
+   * next = REGISTER (fill / fix the application) · STATUS (with ops, or rejected) · HOME (approved) · RESTRICTED (suspended).
+   * `applicationRecord` is the app's ApplicationRecord, `account` its AuthAccount (module + profile + holdReason),
+   * `workProfile` its AgentWorkProfile.
+   */
   @Get('me')
   me(@CurrentUser() user: AuthUser) {
     return this.reg.me(user.userId);
   }
 
-  /** Dropdown choices, declarations and training modules for every step. */
+  /** Every choice of the registration forms (the app's RegistrationOptions), the step order and step titles. */
   @Public()
   @Get('registration/options')
   options() {
-    return { ...RIDER_OPTIONS, steps: STEP_NAMES };
+    return { ...RIDER_OPTIONS, agentModules: AGENT_MODULES, steps: STEP_NAMES, stepTitles: Object.fromEntries(STEP_NAMES.map((s) => [s, STEPS[s].title])) };
+  }
+
+  /** Review state after sending (the app's RegistrationRepository.fetchStatus): status, message, per-document results, hub. */
+  @Get('registration/status')
+  status(@CurrentUser() user: AuthUser) {
+    return this.reg.status(user.userId);
   }
 
   @Post('registration')
@@ -54,7 +67,7 @@ export class RidersController {
     return this.reg.get(user.userId);
   }
 
-  /** Saves one step: personal-info, legal-vehicle, work-tech, hyperlocal, training-role or safety-compliance. */
+  /** Saves one step: personal-info, work-tech, legal-vehicle, hyperlocal, safety-compliance or training-role. Dates may be YYYY-MM-DD or DD/MM/YYYY. */
   @ApiParam({ name: 'step', enum: STEP_NAMES })
   @ApiBody({
     description: 'The body depends on :step, one of these (in the same order as the step list).',

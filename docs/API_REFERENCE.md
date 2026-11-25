@@ -1,6 +1,6 @@
 # Delivez Core API — full reference
 
-Version 0.1.0 · 279 endpoints · generated from the live Swagger spec (`/docs-json`). Base URL: `https://partners.api.delivez.com` (local: `http://localhost:4000`).
+Version 0.1.0 · 299 endpoints · generated from the live Swagger spec (`/docs-json`). Base URL: `https://partners.api.delivez.com` (local: `http://localhost:4000`).
 
 One backend for the Partners app, the customer app (Local), the admin console, hub management and the rider app.
 
@@ -26,6 +26,8 @@ Interactive version: `/docs` on the API (password protected on servers). Import 
 - [notifications](#notifications) (8)
 - [orders](#orders) (16)
 - [reports](#reports) (4)
+- [admin · driver assignment](#admin-driver-assignment) (10)
+- [rider · work](#rider-work) (9)
 - [local](#local) (38)
 - [lab-bookings](#lab-bookings) (20)
 - [pharmacy](#pharmacy) (9)
@@ -33,7 +35,7 @@ Interactive version: `/docs` on the API (password protected on servers). Import 
 - [catalog](#catalog) (22)
 - [support](#support) (5)
 - [PaymentsWebhook](#paymentswebhook) (1)
-- [rider](#rider) (9)
+- [rider](#rider) (10)
 - [admin · riders](#admin-riders) (10)
 
 ## admin
@@ -60,7 +62,7 @@ Interactive version: `/docs` on the API (password protected on servers). Import 
 
 **Me**
 
-**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, ACCOUNT_MANAGER.
+**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, ACCOUNT_MANAGER, DISPATCHER.
 
 ### `GET /v1/admin/onboarding/pipeline`
 
@@ -329,7 +331,7 @@ Interactive version: `/docs` on the API (password protected on servers). Import 
 |---|---|---|---|
 | `phone` | string | yes |  |
 | `fullName` | string | yes | min 2 chars, max 80 chars |
-| `role` | `FOUNDER` \| `HEAD_OF_OPS` \| `REGIONAL_HEAD` \| `CITY_OPS` \| `COMPLIANCE` \| `FINANCE` \| `LEGAL` \| `SUPPORT` \| `SALES_AGENT` \| `AUDITOR` \| `ACCOUNT_MANAGER` | yes |  |
+| `role` | `FOUNDER` \| `HEAD_OF_OPS` \| `REGIONAL_HEAD` \| `CITY_OPS` \| `COMPLIANCE` \| `FINANCE` \| `LEGAL` \| `SUPPORT` \| `SALES_AGENT` \| `AUDITOR` \| `ACCOUNT_MANAGER` \| `DISPATCHER` | yes |  |
 | `cityIds` | string (uuid)[] |  | at most 50 items, default `[]` |
 
 ### `PATCH /v1/admin/team/{id}`
@@ -346,7 +348,7 @@ Interactive version: `/docs` on the API (password protected on servers). Import 
 
 | Field | Type | Required | Rules |
 |---|---|---|---|
-| `role` | `FOUNDER` \| `HEAD_OF_OPS` \| `REGIONAL_HEAD` \| `CITY_OPS` \| `COMPLIANCE` \| `FINANCE` \| `LEGAL` \| `SUPPORT` \| `SALES_AGENT` \| `AUDITOR` \| `ACCOUNT_MANAGER` |  |  |
+| `role` | `FOUNDER` \| `HEAD_OF_OPS` \| `REGIONAL_HEAD` \| `CITY_OPS` \| `COMPLIANCE` \| `FINANCE` \| `LEGAL` \| `SUPPORT` \| `SALES_AGENT` \| `AUDITOR` \| `ACCOUNT_MANAGER` \| `DISPATCHER` |  |  |
 | `cityIds` | string (uuid)[] |  | at most 50 items |
 | `isActive` | boolean |  |  |
 
@@ -2376,6 +2378,237 @@ _(no fields)_
 | `storeId` | path | string | yes |  |
 | `orderId` | path | string | yes |  |
 
+## admin · driver assignment
+
+### `GET /v1/admin/dispatch/cities`
+
+**The cities this admin can pick in the city filter.**
+
+**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER.
+
+### `GET /v1/admin/dispatch/summary`
+
+**Counts for the top of the screen: deliveries waiting, assigned, on the way, done today; drivers online, busy, free.**
+
+**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `cityId` | query | string |  | Only this city (must be one of yours if you are city-scoped) |
+
+### `GET /v1/admin/dispatch/tasks`
+
+**Deliveries in one tab. The waiting tab lists the longest-waiting delivery first.**
+
+**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `tab` | query | `UNASSIGNED` \| `ASSIGNED` \| `ON_THE_WAY` \| `DONE` \| `ALL` |  | UNASSIGNED = waiting for a driver · ASSIGNED = driver going to the shop · ON_THE_WAY = picked up · DONE = delivered, failed or cancelled |
+| `search` | query | string |  | Order number, shop name, driver name or driver code |
+| `cityId` | query | string |  | Only this city (must be one of yours if you are city-scoped) |
+| `page` | query | number |  |  |
+| `pageSize` | query | number |  |  |
+
+### `GET /v1/admin/dispatch/tasks/{taskId}`
+
+**One delivery with its history: who assigned which driver, when and why.**
+
+**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `taskId` | path | string | yes |  |
+
+### `GET /v1/admin/dispatch/drivers`
+
+**Drivers who can take deliveries, best choice first (online, nearest to the pickup, least loaded).**
+
+**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `taskId` | query | string |  | Adds each driver’s distance and ETA to this delivery’s pickup point |
+| `search` | query | string |  | Driver name, code or phone |
+| `onlineOnly` | query | `true` \| `false` |  | Only drivers who are online and not paused |
+| `cityId` | query | string |  | Only drivers of this city (with taskId: always the delivery’s city) |
+
+### `POST /v1/admin/dispatch/tasks/{taskId}/assign`
+
+**Gives a waiting delivery to a driver.**
+
+**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, DISPATCHER.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `taskId` | path | string | yes |  |
+
+**Body**
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `riderId` | string (uuid) | yes |  |
+| `note` | string |  | max 300 chars |
+
+### `POST /v1/admin/dispatch/tasks/{taskId}/reassign`
+
+**Moves a delivery to another driver. Allowed until the order is picked up.**
+
+**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, DISPATCHER.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `taskId` | path | string | yes |  |
+
+**Body**
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `riderId` | string (uuid) | yes |  |
+| `reason` | string | yes | min 5 chars, max 300 chars |
+
+### `POST /v1/admin/dispatch/tasks/{taskId}/unassign`
+
+**Takes the driver off a delivery; it goes back to waiting. Allowed until the order is picked up.**
+
+**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, DISPATCHER.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `taskId` | path | string | yes |  |
+
+**Body**
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `reason` | string | yes | min 5 chars, max 300 chars |
+
+### `POST /v1/dev/dispatch/riders`
+
+**Creates `count` approved, online riders with a fresh GPS fix within `radiusKm` of the shop. Phones +91 98000 1xxxx.**
+
+**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS.
+
+**Body**
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `storeId` | string (uuid) | yes | Riders are placed around this shop |
+| `count` | integer |  | ≥ 1, ≤ 10, default `3` |
+| `radiusKm` | number |  | ≥ 0.1, ≤ 8, default `2` |
+
+### `POST /v1/dev/dispatch/tick`
+
+**Runs one dispatch pass now (expire offers, offline silent riders, make new offers).**
+
+**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS.
+
+## rider · work
+
+### `GET /v1/rider/duty`
+
+**Online state, why jobs aren't coming (if not), deliveries on board, and the live offer.**
+
+**Access:** Bearer token from the RIDER app.
+
+### `PUT /v1/rider/duty`
+
+**Go online / offline. You can't go offline while carrying an order.**
+
+**Access:** Bearer token from the RIDER app.
+
+**Body**
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `online` | boolean | yes |  |
+| `lat` | number |  | ≥ -90, ≤ 90 |
+| `lng` | number |  | ≥ -180, ≤ 180 |
+
+### `POST /v1/rider/location`
+
+**GPS ping. Returns the live offer (if any). Without pings for a few minutes you stop getting jobs, then go offline.**
+
+**Access:** Bearer token from the RIDER app.
+
+**Body**
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `lat` | number | yes | ≥ -90, ≤ 90 |
+| `lng` | number | yes | ≥ -180, ≤ 180 |
+| `accuracyM` | number |  | ≥ 0, ≤ 10000 |
+
+### `GET /v1/rider/offers/current`
+
+**Offer**
+
+**Access:** Bearer token from the RIDER app.
+
+### `POST /v1/rider/offers/{offerId}/accept`
+
+**Accept**
+
+**Access:** Bearer token from the RIDER app.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `offerId` | path | string | yes |  |
+
+### `POST /v1/rider/offers/{offerId}/decline`
+
+**Decline**
+
+**Access:** Bearer token from the RIDER app.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `offerId` | path | string | yes |  |
+
+**Body**
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `reason` | `TOO_FAR` \| `VEHICLE_ISSUE` \| `ON_BREAK` \| `LOW_BATTERY` \| `UNSAFE_AREA` \| `OTHER` |  | default `"OTHER"` |
+
+### `GET /v1/rider/tasks`
+
+**Deliveries you're carrying now, with addresses, phone numbers, handover code and next allowed steps.**
+
+**Access:** Bearer token from the RIDER app.
+
+### `GET /v1/rider/tasks/{taskId}`
+
+**Task**
+
+**Access:** Bearer token from the RIDER app.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `taskId` | path | string | yes |  |
+
+### `POST /v1/rider/tasks/{taskId}/status`
+
+**Step**
+
+**Access:** Bearer token from the RIDER app.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `taskId` | path | string | yes |  |
+
+**Body**
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `status` | `EN_ROUTE_TO_PICKUP` \| `ARRIVED_AT_PICKUP` \| `EN_ROUTE_TO_DROP` \| `ARRIVED_AT_DROP` \| `DELIVERED` \| `FAILED` | yes | EN_ROUTE_TO_PICKUP · ARRIVED_AT_PICKUP · EN_ROUTE_TO_DROP · ARRIVED_AT_DROP · DELIVERED · FAILED. Picked up is confirmed by the shop with your handover code. |
+| `otp` | string |  | pattern `^\d{4,6}$`, DELIVERED: the delivery code the customer reads out |
+| `cashCollected` | boolean |  | DELIVERED on a cash order: you collected the amount |
+| `code` | `FAIL_CUSTOMER_UNAVAILABLE` \| `FAIL_CUSTOMER_REFUSED` \| `FAIL_WRONG_ADDRESS` \| `FAIL_RIDER_ISSUE` \| `FAIL_DAMAGED_IN_TRANSIT` \| `FAIL_FORCE_MAJEURE` |  | FAILED: why |
+| `reason` | string |  | max 300 chars |
+| `lat` | number |  | ≥ -90, ≤ 90 |
+| `lng` | number |  | ≥ -180, ≤ 180 |
+
 ## local
 
 ### `GET /v1/local/offers`
@@ -3920,15 +4153,23 @@ _(no fields)_
 
 ### `GET /v1/rider/me`
 
-**next = REGISTER (fill / fix the application) · STATUS (with ops, or rejected) · HOME (approved) · RESTRICTED (suspended).**
+**next = REGISTER (fill / fix the application) · STATUS (with ops, or rejected) · HOME (approved) · RESTRICTED (suspended).
+`applicationRecord` is the app's ApplicationRecord, `account` its AuthAccount (module + profile + holdReason),
+`workProfile` its AgentWorkProfile.**
 
 **Access:** Bearer token from the RIDER app.
 
 ### `GET /v1/rider/registration/options`
 
-**Dropdown choices, declarations and training modules for every step.**
+**Every choice of the registration forms (the app's RegistrationOptions), the step order and step titles.**
 
 **Access:** public, no login.
+
+### `GET /v1/rider/registration/status`
+
+**Review state after sending (the app's RegistrationRepository.fetchStatus): status, message, per-document results, hub.**
+
+**Access:** Bearer token from the RIDER app.
 
 ### `POST /v1/rider/registration`
 
@@ -3944,13 +4185,13 @@ _(no fields)_
 
 ### `PUT /v1/rider/registration/steps/{step}`
 
-**Saves one step: personal-info, legal-vehicle, work-tech, hyperlocal, training-role or safety-compliance.**
+**Saves one step: personal-info, work-tech, legal-vehicle, hyperlocal, safety-compliance or training-role. Dates may be YYYY-MM-DD or DD/MM/YYYY.**
 
 **Access:** Bearer token from the RIDER app.
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---|---|
-| `step` | path | `personal-info` \| `legal-vehicle` \| `work-tech` \| `hyperlocal` \| `training-role` \| `safety-compliance` | yes |  |
+| `step` | path | `personal-info` \| `work-tech` \| `legal-vehicle` \| `hyperlocal` \| `safety-compliance` \| `training-role` | yes |  |
 
 **Body** — The body depends on :step, one of these (in the same order as the step list).
 
@@ -3959,52 +4200,64 @@ _(no fields)_
 | Field | Type | Required | Rules |
 |---|---|---|---|
 | `fullName` | string | yes |  |
-| `dob` | string | yes | pattern `^\d{4}-\d{2}-\d{2}$` |
-| `email` | string (email), or null |  | max 120 chars |
+| `dob` | string | yes |  |
 | `pincode` | string | yes | pattern `^[1-9]\d{5}$` |
-
-*legal-vehicle*
-
-| Field | Type | Required | Rules |
-|---|---|---|---|
+| `email` | string, or null |  | max 120 chars |
 | `idType` | `AADHAAR` \| `PAN` \| `VOTER_ID` \| `PASSPORT` | yes |  |
 | `idLast4` | string | yes | pattern `^[A-Z0-9]{4}$` |
-| `vehicleType` | `BIKE` \| `SCOOTER` \| `EV` \| `BICYCLE` \| `CAR` \| `VAN` \| `MINI_TRUCK` | yes |  |
-| `vehicleOwnership` | `OWNED` \| `LEASED` \| `RENTED` \| `COMPANY` | yes |  |
-| `vehicleCondition` | `GOOD` \| `FAIR` \| `NEEDS_REPAIR` | yes |  |
-| `vehicleRegistration` | string, or null |  |  |
-| `licenceType` | `MCWG` \| `LMV` \| `LMV_TRANSPORT` \| `HMV` |  |  |
-| `licenceNumber` | string, or null |  |  |
-| `licenceExpiry` | string, or null |  | pattern `^\d{4}-\d{2}-\d{2}$` |
-| `licenceDeclaration` | boolean |  |  |
 
 *work-tech*
 
 | Field | Type | Required | Rules |
 |---|---|---|---|
-| `workType` | `FULL_TIME` \| `PART_TIME` \| `WEEKEND` | yes |  |
-| `smartphone` | `ANDROID_11_PLUS` \| `ANDROID_OLDER` \| `IPHONE` | yes |  |
-| `dataPlan` | `UNLIMITED` \| `MONTHLY` \| `LIMITED` \| `NONE` | yes |  |
+| `tier` | `DELIVEZ_BIZ` \| `DELIVEZ_NOW` \| `DELIVEZ_ONE` | yes |  |
+| `services` | `E_COMMERCE` \| `B2B_LOGISTICS` \| `QUICK_COMMERCE` \| `HYPERLOCAL` \| `COLD_CHAIN` \| `CRITICAL_SPARE_PARTS` \| `DRONE_HYBRID` \| `EVENT_EXHIBITION` \| `WHITE_GLOVE` \| `HAND_CARRY` \| `HIGH_VALUE_SECURE` \| `IT_ASSET` \| `LINEHAUL` \| `MACHINERY_MOVEMENT` \| `MEDICAL_PHARMA` \| `CONFIDENTIAL_DOCUMENT` \| `OFFICE_RELOCATION` \| `PHARMACY` \| `FOOD_DELIVERY` \| `GROCERY_DELIVERY` \| `RUSH_DELIVERY` \| `CONFIDENTIAL_DELIVERY` \| `COURIER_DELIVERY` \| `LUGGAGE_DELIVERY` \| `FORGET_SOMETHING` \| `RETURN_PICKUP`[] | yes |  |
+| `workingDays` | `MON` \| `TUE` \| `WED` \| `THU` \| `FRI` \| `SAT` \| `SUN`[] | yes |  |
+| `shift` | `MORNING` \| `EVENING` \| `NIGHT` \| `FLEXIBLE` | yes |  |
+| `workPreference` | `FULL_TIME` \| `PART_TIME` \| `PER_ORDER` | yes |  |
+| `experienceLevel` | `FRESHER` \| `Y1_3` \| `Y3_5` \| `Y5_PLUS` | yes |  |
+| `previousPlatforms` | string, or null |  | max 200 chars |
+| `sectors` | `GROCERY` \| `FOOD` \| `E_COMMERCE` \| `PHARMACY` \| `ELECTRONICS` \| `DOCUMENTS`[] |  | default `[]` |
+| `trainingNeeds` | `STANDARD_ORIENTATION` \| `NONE` \| `NAVIGATION_APP` | yes |  |
+| `phoneType` | `ANDROID_11_PLUS` \| `IOS_15_PLUS` | yes |  |
+| `navigationApp` | `GOOGLE_MAPS` \| `APPLE_MAPS` \| `WAZE` \| `MAPMYINDIA` | yes |  |
+| `mobileData` | `UNLIMITED` \| `DAILY_1_5GB` | yes |  |
+| `permissionConsent` | `true` | yes |  |
+
+*legal-vehicle*
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `declarations` | object |  | default `{}` |
+| `licenceType` | `MCWG` \| `LMV` \| `THREE_WHEELER_COMMERCIAL` \| `HMV` | yes |  |
+| `licenceNumber` | string | yes |  |
+| `licenceExpiry` | string | yes |  |
+| `vehicleProvider` | `COMPANY_PROVIDED` \| `OWN_VEHICLE` | yes |  |
+| `vehicleCategory` | `BIKE` \| `THREE_WHEELER` \| `FOUR_WHEELER` \| `TRUCK` | yes |  |
+| `vehicleType` | `MOTORCYCLE_SCOOTER` \| `EV_SCOOTER` \| `CARGO_3W` \| `MINI_VAN_LCV` \| `MINI_TRUCK` \| `MEDIUM_HEAVY_TRUCK` |  |  |
+| `vehicleMakeModel` | string, or null |  | max 80 chars |
+| `vehicleRegNumber` | string, or null |  |  |
+| `vehicleOwnership` | `OWNED` \| `LEASED` \| `FAMILY` |  |  |
+| `operationalCondition` | `EXCELLENT` \| `GOOD` \| `FAIR` |  |  |
 
 *hyperlocal*
 
 | Field | Type | Required | Rules |
 |---|---|---|---|
-| `jobTypes` | `FOOD` \| `GROCERY` \| `PHARMACY` \| `PARCEL` \| `STREET`[] | yes | at least 1 items |
-
-*training-role*
-
-| Field | Type | Required | Rules |
-|---|---|---|---|
-| `completedModules` | `DELIVERY_SOP` \| `PICKUP_SOP` \| `NAVIGATION_APP` \| `CUSTOMER_CONDUCT` \| `ROAD_SAFETY`[] | yes |  |
-| `trainingNeeds` | `NONE` \| `APP` \| `CUSTOMER` \| `CASH`[] | yes | at least 1 items |
+| `jobTypes` | `BATCH` \| `PHARMACY` \| `GROCERY` \| `DEVICE_PICKUP` \| `TYRE_AND_BATTERY` \| `REVERSE_PICKUP` \| `DOCUMENTS` \| `AUTOMOBILE_SPARE_PARTS` \| `EXCHANGE_DELIVERY` \| `BULK_LOCAL_DELIVERY` \| `ON_DEMAND_PICKUP` \| `DISTRIBUTOR_BEAT` \| `FLEET_RENTAL_DUTY` \| `CONSTRUCTION_MATERIALS` \| `QUICK_COMMERCE`[] | yes |  |
 
 *safety-compliance*
 
 | Field | Type | Required | Rules |
 |---|---|---|---|
-| `safetyDeclarations` | object | yes |  |
-| `statutoryDeclarations` | object | yes |  |
+| `declarations` | object | yes |  |
+
+*training-role*
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `operationalRole` | `LAST_MILE` \| `HUB_ASSOCIATE` | yes |  |
+| `completedModules` | `DELIVERY_SOP` \| `PICKUP_SOP` \| `PACKAGE_HANDLING` \| `COD_RULES` \| `SAFETY_SOS`[] | yes |  |
 
 ### `POST /v1/rider/registration/documents/presign`
 
@@ -4016,7 +4269,7 @@ _(no fields)_
 
 | Field | Type | Required | Rules |
 |---|---|---|---|
-| `type` | `PHOTO` \| `DRIVING_LICENCE` \| `VEHICLE_RC` \| `VEHICLE_INSURANCE` \| `BANK_PROOF` | yes |  |
+| `type` | `GOV_ID` \| `PHOTO` \| `PAN` \| `BANK_PROOF` \| `DRIVING_LICENCE` \| `VEHICLE_RC` \| `VEHICLE_INSURANCE` \| `ADDRESS_PROOF` | yes |  |
 | `contentType` | `image/jpeg` \| `image/png` \| `image/webp` \| `application/pdf` | yes |  |
 | `size` | integer | yes | > 0, ≤ 10485760 |
 
@@ -4030,7 +4283,7 @@ _(no fields)_
 
 | Field | Type | Required | Rules |
 |---|---|---|---|
-| `type` | `PHOTO` \| `DRIVING_LICENCE` \| `VEHICLE_RC` \| `VEHICLE_INSURANCE` \| `BANK_PROOF` | yes |  |
+| `type` | `GOV_ID` \| `PHOTO` \| `PAN` \| `BANK_PROOF` \| `DRIVING_LICENCE` \| `VEHICLE_RC` \| `VEHICLE_INSURANCE` \| `ADDRESS_PROOF` | yes |  |
 | `fileKey` | string | yes | min 10 chars, max 200 chars |
 
 ### `DELETE /v1/rider/registration/documents/{type}`
@@ -4041,7 +4294,7 @@ _(no fields)_
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---|---|
-| `type` | path | `BANK_PROOF` \| `PHOTO` \| `DRIVING_LICENCE` \| `VEHICLE_RC` \| `VEHICLE_INSURANCE` | yes |  |
+| `type` | path | `PAN` \| `ADDRESS_PROOF` \| `BANK_PROOF` \| `GOV_ID` \| `PHOTO` \| `DRIVING_LICENCE` \| `VEHICLE_RC` \| `VEHICLE_INSURANCE` | yes |  |
 
 ### `POST /v1/rider/registration/submit`
 
@@ -4133,6 +4386,8 @@ _(no fields)_
 | Field | Type | Required | Rules |
 |---|---|---|---|
 | `cityId` | string (uuid) |  |  |
+| `module` | `ecommerce` \| `b2b` \| `coldChain` \| `criticalParts` \| `droneHybrid` \| `eventExhibition` \| `whiteGlove` \| `handCarry` \| `highValue` \| `hyperlocal` \| `itAsset` \| `linehaul` \| `ftl` \| `machinery` \| `medical` \| `confidential` \| `relocation` \| `food` \| `localBazaar` \| `packersMovers` \| `quickLocal` \| `quickCommerce` \| `personalCourier` \| `forgetSomething` \| `airportLuggage` \| `returnPickup` |  | App module the rider works in; default: the module of their first chosen service |
+| `hub` | string |  | max 80 chars, Hub name shown to the rider |
 
 ### `POST /v1/admin/riders/applications/{id}/request-changes`
 

@@ -451,12 +451,12 @@ export class OrdersService {
     return this.detailById(orderId);
   }
 
-  private async guardAttempts(orderId: string, kind: string) {
+  async guardAttempts(orderId: string, kind: string) {
     const n = Number((await this.kv.get(`otp:order:${orderId}:${kind}`)) ?? 0);
     if (n >= OTP_ATTEMPTS) throw new ApiError(HttpStatus.TOO_MANY_REQUESTS, 'OTP_TOO_MANY_ATTEMPTS', 'Too many wrong codes. Contact Delivez support to hand over this order.');
   }
 
-  private async wrongCode(orderId: string, kind: string, code: string, message: string) {
+  async wrongCode(orderId: string, kind: string, code: string, message: string) {
     const n = await this.kv.incr(`otp:order:${orderId}:${kind}`, 600);
     return new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, code, message, { attemptsLeft: Math.max(0, OTP_ATTEMPTS - n) });
   }
@@ -592,7 +592,7 @@ function qrSecret() {
 export const handoverQr = (orderId: string, handoverOtp: string) =>
   `DZ1.${orderId}.${createHmac('sha256', qrSecret()).update(`${orderId}:${handoverOtp}`).digest('base64url').slice(0, 22)}`;
 
-function safeEqual(a: string, b: string) {
+export function safeEqual(a: string, b: string) {
   const x = Buffer.from(a.trim());
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);

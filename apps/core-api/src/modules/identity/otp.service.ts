@@ -58,7 +58,9 @@ export class OtpService implements OnModuleInit {
 
     return {
       requestId: otp.id,
+      codeLength: 6,
       expiresIn: OTP_TTL_SECONDS,
+      expiresAt: otp.expiresAt,
       retryAfter: RESEND_AFTER_SECONDS,
       // Dev always; production only during the temporary OTP_SHOW_IN_RESPONSE window (see showOtpInResponse).
       ...(showOtpInResponse() ? { devCode: code } : {}),

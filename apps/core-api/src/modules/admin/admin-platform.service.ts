@@ -4,7 +4,7 @@ import type { AdminRole, LegalDocType, Prisma } from '@delivez/db';
 import { ApiError } from '../../common/api-exception.filter';
 import { AuditService } from '../../events/audit.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { SENIOR_ROLES, type AdminContext } from './admin.guard';
+import { CITY_BOUND_ROLES, SENIOR_ROLES, type AdminContext } from './admin.guard';
 
 type Ctx = { ip?: string };
 
@@ -46,6 +46,7 @@ export class AdminPlatformService {
 
   async addAdmin(input: { phone: string; fullName: string; role: AdminRole; cityIds: string[] }, me: AdminContext, ctx: Ctx) {
     this.assertCanGrant(me, input.role);
+    this.assertCityBound(input.role, input.cityIds);
     await this.assertCities(input.cityIds);
     const phone = input.phone; // already normalised to +91XXXXXXXXXX by the controller schema
 
@@ -71,6 +72,7 @@ export class AdminPlatformService {
     // Only a founder may change a founder/head of ops, or make someone one.
     this.assertCanGrant(me, target.role);
     if (patch.role) this.assertCanGrant(me, patch.role);
+    this.assertCityBound(patch.role ?? target.role, patch.cityIds ?? target.cityIds);
     if (patch.cityIds) await this.assertCities(patch.cityIds);
     if (patch.isActive === false && target.role === 'FOUNDER') {
       const founders = await this.prisma.adminUser.count({ where: { role: 'FOUNDER', isActive: true } });
@@ -90,6 +92,13 @@ export class AdminPlatformService {
   private assertCanGrant(me: AdminContext, role: AdminRole) {
     if (SENIOR_ROLES.includes(role) && me.role !== 'FOUNDER') {
       throw new ApiError(HttpStatus.FORBIDDEN, 'ROLE_NOT_ALLOWED', 'Only a founder can manage founders and heads of ops');
+    }
+  }
+
+  /** A city dispatcher with no city would see every city: refuse it. */
+  private assertCityBound(role: AdminRole, cityIds: string[]) {
+    if (CITY_BOUND_ROLES.includes(role) && !cityIds.length) {
+      throw new ApiError(HttpStatus.BAD_REQUEST, 'CITY_REQUIRED', 'Choose the city (or cities) this dispatcher works for');
     }
   }
 

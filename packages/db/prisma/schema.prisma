@@ -179,6 +179,7 @@ enum AdminRole {
   SALES_AGENT
   AUDITOR
   ACCOUNT_MANAGER // owns a book of stores: health, churn risk, follow-ups (mobile view)
+  DISPATCHER // city dispatcher: only Driver assignment, only for their cities (cityIds must not be empty)
 }
 
 model AdminUser {
@@ -1534,6 +1535,7 @@ model DeliveryTask {
   updatedAt DateTime @updatedAt
 
   events DeliveryTaskEvent[]
+  offers DeliveryOffer[]
 
   @@index([status, riderId])
   @@index([source, externalRef])
@@ -1554,6 +1556,40 @@ model DeliveryTaskEvent {
 
   @@index([taskId, createdAt])
   @@map("delivery_task_events")
+}
+
+enum DeliveryOfferStatus {
+  OFFERED
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  CANCELLED
+}
+
+/// Auto-dispatch: one job offered to one rider for a short window. A task gets offers one at a time (best rider first);
+/// declined / expired riders are skipped for that task. At most one live (OFFERED) offer per task and per rider —
+/// enforced by partial unique indexes in the migration, so two servers can't double-offer.
+model DeliveryOffer {
+  id             String              @id @default(uuid())
+  taskId         String
+  task           DeliveryTask        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  riderId        String
+  rider          Rider               @relation(fields: [riderId], references: [id])
+  status         DeliveryOfferStatus @default(OFFERED)
+  round          Int // 1 = first rider asked for this task
+  distanceKm     Float? // rider → pickup when offered
+  etaToPickupMin Int?
+  score          Float?
+  offeredAt      DateTime            @default(now())
+  expiresAt      DateTime
+  respondedAt    DateTime?
+  reason         String? // decline reason, or why it was cancelled
+  createdAt      DateTime            @default(now())
+
+  @@index([taskId, status])
+  @@index([riderId, status])
+  @@index([status, expiresAt])
+  @@map("delivery_offers")
 }
 
 model DeliveryBatch {
@@ -1594,12 +1630,17 @@ model Rider {
   /// Set with status SUSPENDED: the app shows "Account restricted" with this reason.
   suspendedAt   DateTime?
   suspendReason String?
+  /// Service module ops assigned on approval (the agent app's AgentModule name, e.g. "food", "ecommerce").
+  assignedModule String?
+  /// Hub ops assigned on approval, shown to the rider ("Hub: …").
+  hubName       String?
   createdAt   DateTime    @default(now())
 
   tasks       DeliveryTask[]
   batches     DeliveryBatch[]
   application RiderApplication?
   documents   RiderDocument[]
+  offers      DeliveryOffer[]
 
   @@index([cityId, isOnline])
   @@map("riders")
@@ -1621,6 +1662,9 @@ enum RiderDocumentType {
   VEHICLE_RC
   VEHICLE_INSURANCE
   BANK_PROOF
+  GOV_ID
+  PAN
+  ADDRESS_PROOF
 }
 
 model RiderApplication {

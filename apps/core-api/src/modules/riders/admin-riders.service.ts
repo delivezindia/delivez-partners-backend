@@ -6,8 +6,8 @@ import { AuditService } from '../../events/audit.service';
 import { StorageService } from '../files/storage.service';
 import { AuthService } from '../identity/auth.service';
 import type { AdminContext } from '../admin/admin.guard';
-import { missingItems } from './rider-registration.service';
-import type { VehicleType } from './rider-options';
+import { ineligibleJobs, missingItems, stepValue } from './rider-registration.service';
+import { DOC_APP_ID, optionLabel, RIDER_OPTIONS, suggestedModule, type AgentModule, type DocType, type LegalVehicle, type PersonalInfo, type WorkTech } from './rider-options';
 
 const IN_REVIEW: RiderApplicationStatus[] = ['SUBMITTED', 'UNDER_REVIEW'];
 const BUSY = ['ASSIGNED', 'EN_ROUTE_TO_PICKUP', 'ARRIVED_AT_PICKUP', 'WAITING_AT_PICKUP', 'PICKED_UP', 'EN_ROUTE_TO_DROP', 'ARRIVED_AT_DROP'] as const;
@@ -19,6 +19,8 @@ const include = {
       riderCode: true,
       status: true,
       cityId: true,
+      assignedModule: true,
+      hubName: true,
       suspendedAt: true,
       suspendReason: true,
       user: { select: { id: true, phone: true, fullName: true } },
@@ -72,7 +74,8 @@ export class AdminRidersService {
       counts: Object.fromEntries(counts.map((c) => [c.status, c._count])),
       items: rows.map((a) => {
         const p = (a.personalInfo ?? {}) as { fullName?: string; pincode?: string };
-        const v = (a.legalVehicle ?? {}) as { vehicleType?: string; vehicleRegistration?: string };
+        const v = (a.legalVehicle ?? {}) as { vehicleProvider?: string; vehicleCategory?: string; vehicleRegNumber?: string | null };
+        const w = (a.workTech ?? {}) as { tier?: string };
         return {
           id: a.id,
           riderId: a.rider.id,
@@ -83,8 +86,10 @@ export class AdminRidersService {
           phone: a.rider.user.phone,
           pincode: p.pincode ?? null,
           cityId: a.cityId,
-          vehicleType: v.vehicleType ?? null,
-          vehicleRegistration: v.vehicleRegistration ?? null,
+          tier: w.tier ?? null,
+          vehicleProvider: v.vehicleProvider ?? null,
+          vehicleCategory: v.vehicleCategory ?? null,
+          vehicleRegistration: v.vehicleRegNumber ?? null,
           documents: { total: a.rider.documents.length, verified: a.rider.documents.filter((d) => d.status === 'VERIFIED').length, rejected: a.rider.documents.filter((d) => d.status === 'REJECTED').length },
           submittedAt: a.submittedAt,
         };
@@ -118,21 +123,32 @@ export class AdminRidersService {
     return this.get(admin, id);
   }
 
-  /** Approves the rider: they can log in to the app's home and go online. Every required file must be verified. */
-  async approve(admin: AdminContext, id: string, cityId?: string) {
+  /**
+   * Approves the rider: they can log in to the app's home and go online. Every required file must be verified.
+   * `module` is the app module they work in (default: the module of their first chosen service); `hub` is shown in the app.
+   */
+  async approve(admin: AdminContext, id: string, body: { cityId?: string; module?: AgentModule; hub?: string }) {
+    const { cityId, hub } = body;
     const a = await this.reviewable(admin, id);
-    const { requiredDocuments } = missingItems(a, a.rider.documents);
-    const unverified = requiredDocuments.filter((t) => !a.rider.documents.some((d) => d.type === t && d.status === 'VERIFIED'));
+    const missing = missingItems(a, a.rider.documents);
+    if (missing.steps.length) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'APPLICATION_INCOMPLETE', 'This application has unfinished steps: ask the rider for changes', { steps: missing.steps });
+    const unverified = missing.requiredDocuments.filter((t) => !a.rider.documents.some((d) => d.type === t && d.status === 'VERIFIED'));
     if (unverified.length) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'DOCUMENTS_NOT_VERIFIED', 'Verify every required document before approving', { unverified });
+    const w = stepValue(a, 'work-tech') as WorkTech;
+    const module = body.module ?? suggestedModule(w.services);
+    if (!module) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'MODULE_REQUIRED', 'Choose the module this rider will work in');
     const city = cityId ?? a.cityId;
     if (!city) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'CITY_REQUIRED', 'Choose the city this rider will work in');
     if (admin.cityIds.length && !admin.cityIds.includes(city)) throw new ApiError(HttpStatus.FORBIDDEN, 'CITY_NOT_ALLOWED', 'This city is outside your area');
     const exists = await this.prisma.city.findFirst({ where: { id: city, isActive: true }, select: { id: true } });
     if (!exists) throw new ApiError(HttpStatus.BAD_REQUEST, 'CITY_NOT_FOUND', 'Unknown or inactive city');
-    const p = a.personalInfo as { fullName: string };
-    const v = a.legalVehicle as { vehicleType: VehicleType };
+    const p = stepValue(a, 'personal-info') as PersonalInfo;
+    const v = stepValue(a, 'legal-vehicle') as LegalVehicle;
     return this.move(admin, a, 'APPROVED', { cityId: city, reviewNote: null }, async (tx) => {
-      await tx.rider.update({ where: { id: a.rider.id }, data: { status: 'ACTIVE', isOnline: false, cityId: city, vehicleType: v.vehicleType } });
+      await tx.rider.update({
+        where: { id: a.rider.id },
+        data: { status: 'ACTIVE', isOnline: false, cityId: city, vehicleType: v.vehicleCategory, assignedModule: module, hubName: hub?.trim() || null },
+      });
       await tx.user.update({ where: { id: a.rider.user.id }, data: { fullName: p.fullName } });
     });
   }
@@ -215,6 +231,8 @@ export class AdminRidersService {
   }
 
   private view(a: Full) {
+    const w = stepValue(a, 'work-tech') as WorkTech | null;
+    const v = stepValue(a, 'legal-vehicle') as LegalVehicle | null;
     return {
       id: a.id,
       status: a.status,
@@ -222,17 +240,43 @@ export class AdminRidersService {
       reviewNote: a.reviewNote,
       submittedAt: a.submittedAt,
       reviewedAt: a.reviewedAt,
-      rider: { id: a.rider.id, riderCode: a.rider.riderCode, status: a.rider.status, cityId: a.rider.cityId, suspendedAt: a.rider.suspendedAt, suspendReason: a.rider.suspendReason },
+      rider: {
+        id: a.rider.id,
+        riderCode: a.rider.riderCode,
+        status: a.rider.status,
+        cityId: a.rider.cityId,
+        assignedModule: a.rider.assignedModule,
+        hubName: a.rider.hubName,
+        suspendedAt: a.rider.suspendedAt,
+        suspendReason: a.rider.suspendReason,
+      },
       user: a.rider.user,
       steps: {
         'personal-info': a.personalInfo,
-        'legal-vehicle': a.legalVehicle,
         'work-tech': a.workTech,
+        'legal-vehicle': a.legalVehicle,
         hyperlocal: a.hyperlocal,
-        'training-role': a.trainingRole,
         'safety-compliance': a.safetyCompliance,
+        'training-role': a.trainingRole,
       },
-      documents: a.rider.documents.map((d) => ({ id: d.id, type: d.type, status: d.status, rejectReason: d.rejectReason, reviewedAt: d.reviewedAt, uploadedAt: d.updatedAt, url: this.storage.signedReadUrl(d.fileKey) })),
+      /** Ready-made lines for the review screen. */
+      summary: {
+        tier: RIDER_OPTIONS.tiers.find((t) => t.value === w?.tier)?.label ?? null,
+        services: w?.services ?? [],
+        vehicle: v ? `${optionLabel('vehicleCategories', v.vehicleCategory)} · ${optionLabel('vehicleProviders', v.vehicleProvider)}` : null,
+        hyperlocalJobsNotEligible: ineligibleJobs(a),
+        suggestedModule: suggestedModule(w?.services),
+      },
+      documents: a.rider.documents.map((d) => ({
+        id: d.id,
+        type: d.type,
+        appId: DOC_APP_ID[d.type as DocType],
+        status: d.status,
+        rejectReason: d.rejectReason,
+        reviewedAt: d.reviewedAt,
+        uploadedAt: d.updatedAt,
+        url: this.storage.signedReadUrl(d.fileKey),
+      })),
       missing: missingItems(a, a.rider.documents),
     };
   }

@@ -1947,7 +1947,7 @@
           "admin"
         ],
         "summary": "Me",
-        "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, ACCOUNT_MANAGER."
+        "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, ACCOUNT_MANAGER, DISPATCHER."
       }
     },
     "/v1/admin/onboarding/pipeline": {
@@ -2811,7 +2811,8 @@
                       "SUPPORT",
                       "SALES_AGENT",
                       "AUDITOR",
-                      "ACCOUNT_MANAGER"
+                      "ACCOUNT_MANAGER",
+                      "DISPATCHER"
                     ]
                   },
                   "cityIds": {
@@ -2883,7 +2884,8 @@
                       "SUPPORT",
                       "SALES_AGENT",
                       "AUDITOR",
-                      "ACCOUNT_MANAGER"
+                      "ACCOUNT_MANAGER",
+                      "DISPATCHER"
                     ]
                   },
                   "cityIds": {
@@ -6554,6 +6556,838 @@
           }
         },
         "summary": "Reassign",
+        "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS."
+      }
+    },
+    "/v1/admin/dispatch/cities": {
+      "get": {
+        "operationId": "DriverAssignmentController_cities",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The cities this admin can pick in the city filter.",
+        "tags": [
+          "admin · driver assignment"
+        ],
+        "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER."
+      }
+    },
+    "/v1/admin/dispatch/summary": {
+      "get": {
+        "operationId": "DriverAssignmentController_summary",
+        "parameters": [
+          {
+            "name": "cityId",
+            "required": false,
+            "in": "query",
+            "description": "Only this city (must be one of yours if you are city-scoped)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Counts for the top of the screen: deliveries waiting, assigned, on the way, done today; drivers online, busy, free.",
+        "tags": [
+          "admin · driver assignment"
+        ],
+        "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER."
+      }
+    },
+    "/v1/admin/dispatch/tasks": {
+      "get": {
+        "operationId": "DriverAssignmentController_tasks",
+        "parameters": [
+          {
+            "name": "tab",
+            "required": false,
+            "in": "query",
+            "description": "UNASSIGNED = waiting for a driver · ASSIGNED = driver going to the shop · ON_THE_WAY = picked up · DONE = delivered, failed or cancelled",
+            "schema": {
+              "enum": [
+                "UNASSIGNED",
+                "ASSIGNED",
+                "ON_THE_WAY",
+                "DONE",
+                "ALL"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Order number, shop name, driver name or driver code",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cityId",
+            "required": false,
+            "in": "query",
+            "description": "Only this city (must be one of yours if you are city-scoped)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": 25,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Deliveries in one tab. The waiting tab lists the longest-waiting delivery first.",
+        "tags": [
+          "admin · driver assignment"
+        ],
+        "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER."
+      }
+    },
+    "/v1/admin/dispatch/tasks/{taskId}": {
+      "get": {
+        "operationId": "DriverAssignmentController_task",
+        "parameters": [
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One delivery with its history: who assigned which driver, when and why.",
+        "tags": [
+          "admin · driver assignment"
+        ],
+        "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER."
+      }
+    },
+    "/v1/admin/dispatch/drivers": {
+      "get": {
+        "operationId": "DriverAssignmentController_drivers",
+        "parameters": [
+          {
+            "name": "taskId",
+            "required": false,
+            "in": "query",
+            "description": "Adds each driver’s distance and ETA to this delivery’s pickup point",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Driver name, code or phone",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "onlineOnly",
+            "required": false,
+            "in": "query",
+            "description": "Only drivers who are online and not paused",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "cityId",
+            "required": false,
+            "in": "query",
+            "description": "Only drivers of this city (with taskId: always the delivery’s city)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Drivers who can take deliveries, best choice first (online, nearest to the pickup, least loaded).",
+        "tags": [
+          "admin · driver assignment"
+        ],
+        "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER."
+      }
+    },
+    "/v1/admin/dispatch/tasks/{taskId}/assign": {
+      "post": {
+        "operationId": "DriverAssignmentController_assign",
+        "parameters": [
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Gives a waiting delivery to a driver.",
+        "tags": [
+          "admin · driver assignment"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "riderId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "riderId"
+                ]
+              }
+            }
+          }
+        },
+        "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, DISPATCHER."
+      }
+    },
+    "/v1/admin/dispatch/tasks/{taskId}/reassign": {
+      "post": {
+        "operationId": "DriverAssignmentController_reassign",
+        "parameters": [
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Moves a delivery to another driver. Allowed until the order is picked up.",
+        "tags": [
+          "admin · driver assignment"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "riderId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "riderId",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, DISPATCHER."
+      }
+    },
+    "/v1/admin/dispatch/tasks/{taskId}/unassign": {
+      "post": {
+        "operationId": "DriverAssignmentController_unassign",
+        "parameters": [
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Takes the driver off a delivery; it goes back to waiting. Allowed until the order is picked up.",
+        "tags": [
+          "admin · driver assignment"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, DISPATCHER."
+      }
+    },
+    "/v1/rider/duty": {
+      "get": {
+        "operationId": "RiderWorkController_duty",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Online state, why jobs aren't coming (if not), deliveries on board, and the live offer.",
+        "tags": [
+          "rider · work"
+        ],
+        "description": "**Access:** Bearer token from the RIDER app."
+      },
+      "put": {
+        "operationId": "RiderWorkController_setDuty",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Go online / offline. You can't go offline while carrying an order.",
+        "tags": [
+          "rider · work"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "online": {
+                    "type": "boolean"
+                  },
+                  "lat": {
+                    "type": "number",
+                    "minimum": -90,
+                    "maximum": 90
+                  },
+                  "lng": {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180
+                  }
+                },
+                "required": [
+                  "online"
+                ]
+              }
+            }
+          }
+        },
+        "description": "**Access:** Bearer token from the RIDER app."
+      }
+    },
+    "/v1/rider/location": {
+      "post": {
+        "operationId": "RiderWorkController_location",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "GPS ping. Returns the live offer (if any). Without pings for a few minutes you stop getting jobs, then go offline.",
+        "tags": [
+          "rider · work"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lat": {
+                    "type": "number",
+                    "minimum": -90,
+                    "maximum": 90
+                  },
+                  "lng": {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180
+                  },
+                  "accuracyM": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10000
+                  }
+                },
+                "required": [
+                  "lat",
+                  "lng"
+                ]
+              }
+            }
+          }
+        },
+        "description": "**Access:** Bearer token from the RIDER app."
+      }
+    },
+    "/v1/rider/offers/current": {
+      "get": {
+        "operationId": "RiderWorkController_offer",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "rider · work"
+        ],
+        "summary": "Offer",
+        "description": "**Access:** Bearer token from the RIDER app."
+      }
+    },
+    "/v1/rider/offers/{offerId}/accept": {
+      "post": {
+        "operationId": "RiderWorkController_accept",
+        "parameters": [
+          {
+            "name": "offerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "rider · work"
+        ],
+        "summary": "Accept",
+        "description": "**Access:** Bearer token from the RIDER app."
+      }
+    },
+    "/v1/rider/offers/{offerId}/decline": {
+      "post": {
+        "operationId": "RiderWorkController_decline",
+        "parameters": [
+          {
+            "name": "offerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "rider · work"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "TOO_FAR",
+                      "VEHICLE_ISSUE",
+                      "ON_BREAK",
+                      "LOW_BATTERY",
+                      "UNSAFE_AREA",
+                      "OTHER"
+                    ],
+                    "default": "OTHER"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Decline",
+        "description": "**Access:** Bearer token from the RIDER app."
+      }
+    },
+    "/v1/rider/tasks": {
+      "get": {
+        "operationId": "RiderWorkController_tasks",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Deliveries you're carrying now, with addresses, phone numbers, handover code and next allowed steps.",
+        "tags": [
+          "rider · work"
+        ],
+        "description": "**Access:** Bearer token from the RIDER app."
+      }
+    },
+    "/v1/rider/tasks/{taskId}": {
+      "get": {
+        "operationId": "RiderWorkController_task",
+        "parameters": [
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "rider · work"
+        ],
+        "summary": "Task",
+        "description": "**Access:** Bearer token from the RIDER app."
+      }
+    },
+    "/v1/rider/tasks/{taskId}/status": {
+      "post": {
+        "operationId": "RiderWorkController_step",
+        "parameters": [
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "rider · work"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "EN_ROUTE_TO_PICKUP",
+                      "ARRIVED_AT_PICKUP",
+                      "EN_ROUTE_TO_DROP",
+                      "ARRIVED_AT_DROP",
+                      "DELIVERED",
+                      "FAILED"
+                    ],
+                    "description": "EN_ROUTE_TO_PICKUP · ARRIVED_AT_PICKUP · EN_ROUTE_TO_DROP · ARRIVED_AT_DROP · DELIVERED · FAILED. Picked up is confirmed by the shop with your handover code."
+                  },
+                  "otp": {
+                    "type": "string",
+                    "pattern": "^\\d{4,6}$",
+                    "description": "DELIVERED: the delivery code the customer reads out"
+                  },
+                  "cashCollected": {
+                    "type": "boolean",
+                    "description": "DELIVERED on a cash order: you collected the amount"
+                  },
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "FAIL_CUSTOMER_UNAVAILABLE",
+                      "FAIL_CUSTOMER_REFUSED",
+                      "FAIL_WRONG_ADDRESS",
+                      "FAIL_RIDER_ISSUE",
+                      "FAIL_DAMAGED_IN_TRANSIT",
+                      "FAIL_FORCE_MAJEURE"
+                    ],
+                    "description": "FAILED: why"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "lat": {
+                    "type": "number",
+                    "minimum": -90,
+                    "maximum": 90
+                  },
+                  "lng": {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "summary": "Step",
+        "description": "**Access:** Bearer token from the RIDER app."
+      }
+    },
+    "/v1/dev/dispatch/riders": {
+      "post": {
+        "operationId": "DevDispatchController_riders",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Creates `count` approved, online riders with a fresh GPS fix within `radiusKm` of the shop. Phones +91 98000 1xxxx.",
+        "tags": [
+          "admin · driver assignment"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "storeId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Riders are placed around this shop"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10,
+                    "default": 3
+                  },
+                  "radiusKm": {
+                    "type": "number",
+                    "minimum": 0.1,
+                    "maximum": 8,
+                    "default": 2
+                  }
+                },
+                "required": [
+                  "storeId"
+                ]
+              }
+            }
+          }
+        },
+        "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS."
+      }
+    },
+    "/v1/dev/dispatch/tick": {
+      "post": {
+        "operationId": "DevDispatchController_tick",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Runs one dispatch pass now (expire offers, offline silent riders, make new offers).",
+        "tags": [
+          "admin · driver assignment"
+        ],
         "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS."
       }
     },
@@ -14173,7 +15007,7 @@
             "bearer": []
           }
         ],
-        "summary": "next = REGISTER (fill / fix the application) · STATUS (with ops, or rejected) · HOME (approved) · RESTRICTED (suspended).",
+        "summary": "next = REGISTER (fill / fix the application) · STATUS (with ops, or rejected) · HOME (approved) · RESTRICTED (suspended).\n`applicationRecord` is the app's ApplicationRecord, `account` its AuthAccount (module + profile + holdReason),\n`workProfile` its AgentWorkProfile.",
         "tags": [
           "rider"
         ],
@@ -14190,11 +15024,32 @@
           }
         },
         "security": [],
-        "summary": "Dropdown choices, declarations and training modules for every step.",
+        "summary": "Every choice of the registration forms (the app's RegistrationOptions), the step order and step titles.",
         "tags": [
           "rider"
         ],
         "description": "**Access:** public, no login."
+      }
+    },
+    "/v1/rider/registration/status": {
+      "get": {
+        "operationId": "RidersController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Review state after sending (the app's RegistrationRepository.fetchStatus): status, message, per-document results, hub.",
+        "tags": [
+          "rider"
+        ],
+        "description": "**Access:** Bearer token from the RIDER app."
       }
     },
     "/v1/rider/registration": {
@@ -14248,11 +15103,11 @@
             "schema": {
               "enum": [
                 "personal-info",
-                "legal-vehicle",
                 "work-tech",
+                "legal-vehicle",
                 "hyperlocal",
-                "training-role",
-                "safety-compliance"
+                "safety-compliance",
+                "training-role"
               ],
               "type": "string"
             }
@@ -14273,30 +15128,17 @@
                         "type": "string"
                       },
                       "dob": {
-                        "type": "string",
-                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-                      },
-                      "email": {
-                        "type": "string",
-                        "format": "email",
-                        "maxLength": 120,
-                        "nullable": true
+                        "type": "string"
                       },
                       "pincode": {
                         "type": "string",
                         "pattern": "^[1-9]\\d{5}$"
-                      }
-                    },
-                    "required": [
-                      "fullName",
-                      "dob",
-                      "pincode"
-                    ]
-                  },
-                  {
-                    "title": "legal-vehicle",
-                    "type": "object",
-                    "properties": {
+                      },
+                      "email": {
+                        "type": "string",
+                        "maxLength": 120,
+                        "nullable": true
+                      },
                       "idType": {
                         "type": "string",
                         "enum": [
@@ -14309,105 +15151,263 @@
                       "idLast4": {
                         "type": "string",
                         "pattern": "^[A-Z0-9]{4}$"
-                      },
-                      "vehicleType": {
-                        "type": "string",
-                        "enum": [
-                          "BIKE",
-                          "SCOOTER",
-                          "EV",
-                          "BICYCLE",
-                          "CAR",
-                          "VAN",
-                          "MINI_TRUCK"
-                        ]
-                      },
-                      "vehicleOwnership": {
-                        "type": "string",
-                        "enum": [
-                          "OWNED",
-                          "LEASED",
-                          "RENTED",
-                          "COMPANY"
-                        ]
-                      },
-                      "vehicleCondition": {
-                        "type": "string",
-                        "enum": [
-                          "GOOD",
-                          "FAIR",
-                          "NEEDS_REPAIR"
-                        ]
-                      },
-                      "vehicleRegistration": {
-                        "type": "string",
-                        "nullable": true
-                      },
-                      "licenceType": {
-                        "type": "string",
-                        "enum": [
-                          "MCWG",
-                          "LMV",
-                          "LMV_TRANSPORT",
-                          "HMV"
-                        ],
-                        "nullable": true
-                      },
-                      "licenceNumber": {
-                        "type": "string",
-                        "nullable": true
-                      },
-                      "licenceExpiry": {
-                        "type": "string",
-                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-                        "nullable": true
-                      },
-                      "licenceDeclaration": {
-                        "type": "boolean"
                       }
                     },
                     "required": [
+                      "fullName",
+                      "dob",
+                      "pincode",
                       "idType",
-                      "idLast4",
-                      "vehicleType",
-                      "vehicleOwnership",
-                      "vehicleCondition"
+                      "idLast4"
                     ]
                   },
                   {
                     "title": "work-tech",
                     "type": "object",
                     "properties": {
-                      "workType": {
+                      "tier": {
+                        "type": "string",
+                        "enum": [
+                          "DELIVEZ_BIZ",
+                          "DELIVEZ_NOW",
+                          "DELIVEZ_ONE"
+                        ]
+                      },
+                      "services": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "E_COMMERCE",
+                            "B2B_LOGISTICS",
+                            "QUICK_COMMERCE",
+                            "HYPERLOCAL",
+                            "COLD_CHAIN",
+                            "CRITICAL_SPARE_PARTS",
+                            "DRONE_HYBRID",
+                            "EVENT_EXHIBITION",
+                            "WHITE_GLOVE",
+                            "HAND_CARRY",
+                            "HIGH_VALUE_SECURE",
+                            "IT_ASSET",
+                            "LINEHAUL",
+                            "MACHINERY_MOVEMENT",
+                            "MEDICAL_PHARMA",
+                            "CONFIDENTIAL_DOCUMENT",
+                            "OFFICE_RELOCATION",
+                            "PHARMACY",
+                            "FOOD_DELIVERY",
+                            "GROCERY_DELIVERY",
+                            "RUSH_DELIVERY",
+                            "CONFIDENTIAL_DELIVERY",
+                            "COURIER_DELIVERY",
+                            "LUGGAGE_DELIVERY",
+                            "FORGET_SOMETHING",
+                            "RETURN_PICKUP"
+                          ]
+                        }
+                      },
+                      "workingDays": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "MON",
+                            "TUE",
+                            "WED",
+                            "THU",
+                            "FRI",
+                            "SAT",
+                            "SUN"
+                          ]
+                        }
+                      },
+                      "shift": {
+                        "type": "string",
+                        "enum": [
+                          "MORNING",
+                          "EVENING",
+                          "NIGHT",
+                          "FLEXIBLE"
+                        ]
+                      },
+                      "workPreference": {
                         "type": "string",
                         "enum": [
                           "FULL_TIME",
                           "PART_TIME",
-                          "WEEKEND"
+                          "PER_ORDER"
                         ]
                       },
-                      "smartphone": {
+                      "experienceLevel": {
+                        "type": "string",
+                        "enum": [
+                          "FRESHER",
+                          "Y1_3",
+                          "Y3_5",
+                          "Y5_PLUS"
+                        ]
+                      },
+                      "previousPlatforms": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "nullable": true
+                      },
+                      "sectors": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "GROCERY",
+                            "FOOD",
+                            "E_COMMERCE",
+                            "PHARMACY",
+                            "ELECTRONICS",
+                            "DOCUMENTS"
+                          ]
+                        },
+                        "default": []
+                      },
+                      "trainingNeeds": {
+                        "type": "string",
+                        "enum": [
+                          "STANDARD_ORIENTATION",
+                          "NONE",
+                          "NAVIGATION_APP"
+                        ]
+                      },
+                      "phoneType": {
                         "type": "string",
                         "enum": [
                           "ANDROID_11_PLUS",
-                          "ANDROID_OLDER",
-                          "IPHONE"
+                          "IOS_15_PLUS"
                         ]
                       },
-                      "dataPlan": {
+                      "navigationApp": {
+                        "type": "string",
+                        "enum": [
+                          "GOOGLE_MAPS",
+                          "APPLE_MAPS",
+                          "WAZE",
+                          "MAPMYINDIA"
+                        ]
+                      },
+                      "mobileData": {
                         "type": "string",
                         "enum": [
                           "UNLIMITED",
-                          "MONTHLY",
-                          "LIMITED",
-                          "NONE"
+                          "DAILY_1_5GB"
+                        ]
+                      },
+                      "permissionConsent": {
+                        "type": "boolean",
+                        "enum": [
+                          true
                         ]
                       }
                     },
                     "required": [
-                      "workType",
-                      "smartphone",
-                      "dataPlan"
+                      "tier",
+                      "services",
+                      "workingDays",
+                      "shift",
+                      "workPreference",
+                      "experienceLevel",
+                      "trainingNeeds",
+                      "phoneType",
+                      "navigationApp",
+                      "mobileData",
+                      "permissionConsent"
+                    ]
+                  },
+                  {
+                    "title": "legal-vehicle",
+                    "type": "object",
+                    "properties": {
+                      "declarations": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "boolean"
+                        },
+                        "default": {}
+                      },
+                      "licenceType": {
+                        "type": "string",
+                        "enum": [
+                          "MCWG",
+                          "LMV",
+                          "THREE_WHEELER_COMMERCIAL",
+                          "HMV"
+                        ]
+                      },
+                      "licenceNumber": {
+                        "type": "string"
+                      },
+                      "licenceExpiry": {
+                        "type": "string"
+                      },
+                      "vehicleProvider": {
+                        "type": "string",
+                        "enum": [
+                          "COMPANY_PROVIDED",
+                          "OWN_VEHICLE"
+                        ]
+                      },
+                      "vehicleCategory": {
+                        "type": "string",
+                        "enum": [
+                          "BIKE",
+                          "THREE_WHEELER",
+                          "FOUR_WHEELER",
+                          "TRUCK"
+                        ]
+                      },
+                      "vehicleType": {
+                        "type": "string",
+                        "enum": [
+                          "MOTORCYCLE_SCOOTER",
+                          "EV_SCOOTER",
+                          "CARGO_3W",
+                          "MINI_VAN_LCV",
+                          "MINI_TRUCK",
+                          "MEDIUM_HEAVY_TRUCK"
+                        ],
+                        "nullable": true
+                      },
+                      "vehicleMakeModel": {
+                        "type": "string",
+                        "maxLength": 80,
+                        "nullable": true
+                      },
+                      "vehicleRegNumber": {
+                        "type": "string",
+                        "nullable": true
+                      },
+                      "vehicleOwnership": {
+                        "type": "string",
+                        "enum": [
+                          "OWNED",
+                          "LEASED",
+                          "FAMILY"
+                        ],
+                        "nullable": true
+                      },
+                      "operationalCondition": {
+                        "type": "string",
+                        "enum": [
+                          "EXCELLENT",
+                          "GOOD",
+                          "FAIR"
+                        ],
+                        "nullable": true
+                      }
+                    },
+                    "required": [
+                      "licenceType",
+                      "licenceNumber",
+                      "licenceExpiry",
+                      "vehicleProvider",
+                      "vehicleCategory"
                     ]
                   },
                   {
@@ -14419,14 +15419,23 @@
                         "items": {
                           "type": "string",
                           "enum": [
-                            "FOOD",
-                            "GROCERY",
+                            "BATCH",
                             "PHARMACY",
-                            "PARCEL",
-                            "STREET"
+                            "GROCERY",
+                            "DEVICE_PICKUP",
+                            "TYRE_AND_BATTERY",
+                            "REVERSE_PICKUP",
+                            "DOCUMENTS",
+                            "AUTOMOBILE_SPARE_PARTS",
+                            "EXCHANGE_DELIVERY",
+                            "BULK_LOCAL_DELIVERY",
+                            "ON_DEMAND_PICKUP",
+                            "DISTRIBUTOR_BEAT",
+                            "FLEET_RENTAL_DUTY",
+                            "CONSTRUCTION_MATERIALS",
+                            "QUICK_COMMERCE"
                           ]
-                        },
-                        "minItems": 1
+                        }
                       }
                     },
                     "required": [
@@ -14434,9 +15443,31 @@
                     ]
                   },
                   {
+                    "title": "safety-compliance",
+                    "type": "object",
+                    "properties": {
+                      "declarations": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    "required": [
+                      "declarations"
+                    ]
+                  },
+                  {
                     "title": "training-role",
                     "type": "object",
                     "properties": {
+                      "operationalRole": {
+                        "type": "string",
+                        "enum": [
+                          "LAST_MILE",
+                          "HUB_ASSOCIATE"
+                        ]
+                      },
                       "completedModules": {
                         "type": "array",
                         "items": {
@@ -14444,51 +15475,16 @@
                           "enum": [
                             "DELIVERY_SOP",
                             "PICKUP_SOP",
-                            "NAVIGATION_APP",
-                            "CUSTOMER_CONDUCT",
-                            "ROAD_SAFETY"
+                            "PACKAGE_HANDLING",
+                            "COD_RULES",
+                            "SAFETY_SOS"
                           ]
-                        }
-                      },
-                      "trainingNeeds": {
-                        "type": "array",
-                        "items": {
-                          "type": "string",
-                          "enum": [
-                            "NONE",
-                            "APP",
-                            "CUSTOMER",
-                            "CASH"
-                          ]
-                        },
-                        "minItems": 1
-                      }
-                    },
-                    "required": [
-                      "completedModules",
-                      "trainingNeeds"
-                    ]
-                  },
-                  {
-                    "title": "safety-compliance",
-                    "type": "object",
-                    "properties": {
-                      "safetyDeclarations": {
-                        "type": "object",
-                        "additionalProperties": {
-                          "type": "boolean"
-                        }
-                      },
-                      "statutoryDeclarations": {
-                        "type": "object",
-                        "additionalProperties": {
-                          "type": "boolean"
                         }
                       }
                     },
                     "required": [
-                      "safetyDeclarations",
-                      "statutoryDeclarations"
+                      "operationalRole",
+                      "completedModules"
                     ]
                   }
                 ]
@@ -14506,7 +15502,7 @@
             "bearer": []
           }
         ],
-        "summary": "Saves one step: personal-info, legal-vehicle, work-tech, hyperlocal, training-role or safety-compliance.",
+        "summary": "Saves one step: personal-info, work-tech, legal-vehicle, hyperlocal, safety-compliance or training-role. Dates may be YYYY-MM-DD or DD/MM/YYYY.",
         "tags": [
           "rider"
         ],
@@ -14541,11 +15537,14 @@
                   "type": {
                     "type": "string",
                     "enum": [
+                      "GOV_ID",
                       "PHOTO",
+                      "PAN",
+                      "BANK_PROOF",
                       "DRIVING_LICENCE",
                       "VEHICLE_RC",
                       "VEHICLE_INSURANCE",
-                      "BANK_PROOF"
+                      "ADDRESS_PROOF"
                     ]
                   },
                   "contentType": {
@@ -14603,11 +15602,14 @@
                   "type": {
                     "type": "string",
                     "enum": [
+                      "GOV_ID",
                       "PHOTO",
+                      "PAN",
+                      "BANK_PROOF",
                       "DRIVING_LICENCE",
                       "VEHICLE_RC",
                       "VEHICLE_INSURANCE",
-                      "BANK_PROOF"
+                      "ADDRESS_PROOF"
                     ]
                   },
                   "fileKey": {
@@ -14638,7 +15640,10 @@
             "in": "path",
             "schema": {
               "enum": [
+                "PAN",
+                "ADDRESS_PROOF",
                 "BANK_PROOF",
+                "GOV_ID",
                 "PHOTO",
                 "DRIVING_LICENCE",
                 "VEHICLE_RC",
@@ -14963,6 +15968,43 @@
                   "cityId": {
                     "type": "string",
                     "format": "uuid"
+                  },
+                  "module": {
+                    "type": "string",
+                    "enum": [
+                      "ecommerce",
+                      "b2b",
+                      "coldChain",
+                      "criticalParts",
+                      "droneHybrid",
+                      "eventExhibition",
+                      "whiteGlove",
+                      "handCarry",
+                      "highValue",
+                      "hyperlocal",
+                      "itAsset",
+                      "linehaul",
+                      "ftl",
+                      "machinery",
+                      "medical",
+                      "confidential",
+                      "relocation",
+                      "food",
+                      "localBazaar",
+                      "packersMovers",
+                      "quickLocal",
+                      "quickCommerce",
+                      "personalCourier",
+                      "forgetSomething",
+                      "airportLuggage",
+                      "returnPickup"
+                    ],
+                    "description": "App module the rider works in; default: the module of their first chosen service"
+                  },
+                  "hub": {
+                    "type": "string",
+                    "maxLength": 80,
+                    "description": "Hub name shown to the rider"
                   }
                 }
               }
@@ -15161,16 +16203,7 @@
     "contact": {}
   },
   "tags": [],
-  "servers": [
-    {
-      "url": "https://partners.api.delivez.com",
-      "description": "Live"
-    },
-    {
-      "url": "http://localhost:4000",
-      "description": "Local"
-    }
-  ],
+  "servers": [],
   "components": {
     "securitySchemes": {
       "bearer": {

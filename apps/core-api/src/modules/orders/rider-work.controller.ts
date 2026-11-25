@@ -1,0 +1,151 @@
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Put, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { z } from 'zod';
+import { ApiError } from '../../common/api-exception.filter';
+import type { AuthUser } from '../../common/request-context';
+import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { PrismaService } from '../../prisma/prisma.service';
+import { AdminGuard, AdminRoles, ROLES } from '../admin/admin.guard';
+import { Apps, CurrentUser } from '../identity/auth.decorators';
+import { DispatchEngineService } from './dispatch-engine.service';
+import { DECLINE_REASONS, RIDER_STEPS } from './dispatch-rules';
+import { distanceKm } from './driver-assignment';
+import { RiderWorkService } from './rider-work.service';
+import { FAIL_CODES } from './sla';
+
+const lat = z.number().min(-90).max(90);
+const lng = z.number().min(-180).max(180);
+const dutySchema = z.object({ online: z.boolean(), lat: lat.optional(), lng: lng.optional() });
+const locationSchema = z.object({ lat, lng, accuracyM: z.number().min(0).max(10_000).optional() });
+const declineSchema = z.object({ reason: z.enum(DECLINE_REASONS).default('OTHER') });
+const stepSchema = z.object({
+  status: z.enum(RIDER_STEPS).describe('EN_ROUTE_TO_PICKUP · ARRIVED_AT_PICKUP · EN_ROUTE_TO_DROP · ARRIVED_AT_DROP · DELIVERED · FAILED. Picked up is confirmed by the shop with your handover code.'),
+  otp: z.string().trim().regex(/^\d{4,6}$/).optional().describe('DELIVERED: the delivery code the customer reads out'),
+  cashCollected: z.boolean().optional().describe('DELIVERED on a cash order: you collected the amount'),
+  code: z.enum(FAIL_CODES).optional().describe('FAILED: why'),
+  reason: z.string().trim().max(300).optional(),
+  lat: lat.optional(),
+  lng: lng.optional(),
+});
+
+/**
+ * Delivery partner app (Delivez Agent) — work. Go online, send GPS every ~30 s, get one job offer at a time (accept within
+ * the window or it moves to the next rider), then report each step. Offers also arrive live on the socket as `rider.offer`.
+ */
+@ApiTags('rider · work')
+@ApiBearerAuth()
+@Apps('RIDER')
+@Controller('rider')
+export class RiderWorkController {
+  constructor(private readonly work: RiderWorkService) {}
+
+  /** Online state, why jobs aren't coming (if not), deliveries on board, and the live offer. */
+  @Get('duty')
+  duty(@CurrentUser() u: AuthUser) {
+    return this.work.duty(u.userId);
+  }
+
+  /** Go online / offline. You can't go offline while carrying an order. */
+  @Put('duty')
+  setDuty(@CurrentUser() u: AuthUser, @Body(new ZodValidationPipe(dutySchema)) b: z.infer<typeof dutySchema>) {
+    return this.work.setDuty(u.userId, b.online, b.lat != null && b.lng != null ? { lat: b.lat, lng: b.lng } : undefined);
+  }
+
+  /** GPS ping. Returns the live offer (if any). Without pings for a few minutes you stop getting jobs, then go offline. */
+  @Post('location')
+  @HttpCode(200)
+  location(@CurrentUser() u: AuthUser, @Body(new ZodValidationPipe(locationSchema)) b: z.infer<typeof locationSchema>) {
+    return this.work.location(u.userId, b);
+  }
+
+  @Get('offers/current')
+  async offer(@CurrentUser() u: AuthUser) {
+    return { offer: await this.work.currentOffer(u.userId) };
+  }
+
+  @Post('offers/:offerId/accept')
+  @HttpCode(200)
+  accept(@CurrentUser() u: AuthUser, @Param('offerId', ParseUUIDPipe) id: string) {
+    return this.work.accept(u.userId, id);
+  }
+
+  @Post('offers/:offerId/decline')
+  @HttpCode(200)
+  decline(@CurrentUser() u: AuthUser, @Param('offerId', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(declineSchema)) b: z.infer<typeof declineSchema>) {
+    return this.work.decline(u.userId, id, b.reason);
+  }
+
+  /** Deliveries you're carrying now, with addresses, phone numbers, handover code and next allowed steps. */
+  @Get('tasks')
+  tasks(@CurrentUser() u: AuthUser) {
+    return this.work.tasks(u.userId);
+  }
+
+  @Get('tasks/:taskId')
+  task(@CurrentUser() u: AuthUser, @Param('taskId', ParseUUIDPipe) id: string) {
+    return this.work.task(u.userId, id);
+  }
+
+  @Post('tasks/:taskId/status')
+  @HttpCode(200)
+  step(@CurrentUser() u: AuthUser, @Param('taskId', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(stepSchema)) b: z.infer<typeof stepSchema>) {
+    return this.work.step(u.userId, id, b);
+  }
+}
+
+const simSchema = z.object({
+  storeId: z.string().uuid().describe('Riders are placed around this shop'),
+  count: z.number().int().min(1).max(10).default(3),
+  radiusKm: z.number().min(0.1).max(8).default(2),
+});
+
+/** Test servers only: make online riders around a shop and run the dispatch engine on demand. Never in production. */
+@ApiTags('admin · driver assignment')
+@ApiBearerAuth()
+@Apps('ADMIN')
+@UseGuards(AdminGuard)
+@Controller('dev/dispatch')
+export class DevDispatchController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly engine: DispatchEngineService,
+  ) {}
+
+  private guard() {
+    if (process.env.NODE_ENV === 'production') throw new ApiError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Not found');
+  }
+
+  /** Creates `count` approved, online riders with a fresh GPS fix within `radiusKm` of the shop. Phones +91 98000 1xxxx. */
+  @Post('riders')
+  @HttpCode(200)
+  @AdminRoles(...ROLES.OPERATE_STORES)
+  async riders(@Body(new ZodValidationPipe(simSchema)) b: z.infer<typeof simSchema>) {
+    this.guard();
+    const store = await this.prisma.store.findUnique({ where: { id: b.storeId }, select: { lat: true, lng: true, cityId: true, name: true } });
+    if (!store?.lat || !store.lng) throw new ApiError(HttpStatus.NOT_FOUND, 'STORE_NOT_FOUND', 'Shop not found or has no map pin');
+    const out = [];
+    for (let i = 0; i < b.count; i++) {
+      const n = 10000 + Math.floor(Math.random() * 89999);
+      const phone = `+9198000${n}`;
+      const ang = Math.random() * 2 * Math.PI, r = (b.radiusKm * (0.2 + 0.8 * Math.random())) / 111;
+      const at = { lat: store.lat + r * Math.cos(ang), lng: store.lng + (r * Math.sin(ang)) / Math.cos((store.lat * Math.PI) / 180) };
+      const user = await this.prisma.user.upsert({ where: { phone }, update: {}, create: { phone, fullName: `Sim Rider ${n}`, phoneVerified: true } });
+      const rider = await this.prisma.rider.upsert({
+        where: { userId: user.id },
+        update: { status: 'ACTIVE', isOnline: true, lastLat: at.lat, lastLng: at.lng, lastSeenAt: new Date(), pausedAt: null, cityId: store.cityId },
+        create: { userId: user.id, riderCode: `DZR-SIM${n}`, status: 'ACTIVE', vehicleType: 'BIKE', isOnline: true, lastLat: at.lat, lastLng: at.lng, lastSeenAt: new Date(), cityId: store.cityId },
+      });
+      out.push({ id: rider.id, code: rider.riderCode, name: user.fullName, phone: phone.slice(3), distanceKm: distanceKm(at.lat, at.lng, store.lat, store.lng) });
+    }
+    return { store: store.name, riders: out };
+  }
+
+  /** Runs one dispatch pass now (expire offers, offline silent riders, make new offers). */
+  @Post('tick')
+  @HttpCode(200)
+  @AdminRoles(...ROLES.OPERATE_STORES)
+  tick() {
+    this.guard();
+    return this.engine.tick();
+  }
+}

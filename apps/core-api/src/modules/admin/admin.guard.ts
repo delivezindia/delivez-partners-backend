@@ -37,7 +37,13 @@ export const ROLES = {
   VIEW_AUDIT: ['FOUNDER', 'HEAD_OF_OPS', 'COMPLIANCE', 'LEGAL', 'AUDITOR'] as AdminRole[],
   /** Rider sign-ups: verify documents, approve / reject, suspend / reinstate riders. */
   MANAGE_RIDERS: ['FOUNDER', 'HEAD_OF_OPS', 'REGIONAL_HEAD', 'CITY_OPS', 'COMPLIANCE'] as AdminRole[],
+  /** Driver assignment, read: every console role plus city dispatchers (who see nothing else). */
+  DISPATCH_READ: ['FOUNDER', 'HEAD_OF_OPS', 'REGIONAL_HEAD', 'CITY_OPS', 'COMPLIANCE', 'FINANCE', 'LEGAL', 'SUPPORT', 'AUDITOR', 'DISPATCHER'] as AdminRole[],
+  /** Driver assignment, change: assign / reassign / unassign drivers. */
+  DISPATCH: ['FOUNDER', 'HEAD_OF_OPS', 'REGIONAL_HEAD', 'CITY_OPS', 'DISPATCHER'] as AdminRole[],
 };
+/** Roles that only make sense for particular cities: they must be given at least one. */
+export const CITY_BOUND_ROLES: AdminRole[] = ['DISPATCHER'];
 /** Roles only a FOUNDER may grant. */
 export const SENIOR_ROLES: AdminRole[] = ['FOUNDER', 'HEAD_OF_OPS'];
 

@@ -7,6 +7,7 @@ import { ZodQuery } from '../../common/zod-query';
 import { Apps } from '../identity/auth.decorators';
 import { AdminGuard, AdminRoles, CurrentAdmin, ROLES, type AdminContext } from '../admin/admin.guard';
 import { AdminRidersService } from './admin-riders.service';
+import { AGENT_MODULES } from './rider-options';
 
 const listQuery = z.object({
   status: z.enum(['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'CHANGES_REQUESTED', 'APPROVED', 'REJECTED']).optional(),
@@ -15,7 +16,11 @@ const listQuery = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 const reasonSchema = z.object({ reason: z.string().trim().min(5, 'Tell the rider what to fix (5+ characters)').max(500) });
-const approveSchema = z.object({ cityId: z.string().uuid().optional() });
+const approveSchema = z.object({
+  cityId: z.string().uuid().optional(),
+  module: z.enum(AGENT_MODULES, { errorMap: () => ({ message: 'Unknown module' }) }).optional().describe('App module the rider works in; default: the module of their first chosen service'),
+  hub: z.string().trim().max(80).optional().describe('Hub name shown to the rider'),
+});
 
 /**
  * Rider sign-up review for ops — admin console and hub management call these with an ADMIN-app token.
@@ -69,7 +74,7 @@ export class AdminRidersController {
   @Post('applications/:id/approve')
   @HttpCode(200)
   approve(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(approveSchema)) body: z.infer<typeof approveSchema>, @CurrentAdmin() admin: AdminContext) {
-    return this.riders.approve(admin, id, body.cityId);
+    return this.riders.approve(admin, id, body);
   }
 
   @AdminRoles(...ROLES.MANAGE_RIDERS)
