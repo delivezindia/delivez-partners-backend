@@ -50,6 +50,21 @@ export const TEMPLATES: Record<string, Partial<Record<Lang, Copy>> & { EN: Copy 
     HI: (v) => ({ title: `${v.orderNumber} के लिए राइडर आ गया`, body: v.ready ? 'राइडर के कोड से ऑर्डर सौंपें।' : 'ऑर्डर अभी तैयार नहीं — राइडर इंतज़ार कर रहा है।' }),
     KN: (v) => ({ title: `${v.orderNumber}ಗಾಗಿ ರೈಡರ್ ಬಂದಿದ್ದಾರೆ`, body: v.ready ? 'ರೈಡರ್ ಕೋಡ್‌ನೊಂದಿಗೆ ಆರ್ಡರ್ ಹಸ್ತಾಂತರಿಸಿ.' : 'ಆರ್ಡರ್ ಇನ್ನೂ ಸಿದ್ಧವಿಲ್ಲ — ರೈಡರ್ ಕಾಯುತ್ತಿದ್ದಾರೆ.' }),
   },
+  RIDER_ITEM_ISSUE: {
+    EN: (v) => ({ title: `Item problem · ${v.orderNumber}`, body: `The rider found: ${v.detail}. Fix it before you hand over.` }),
+    HI: (v) => ({ title: `आइटम में समस्या · ${v.orderNumber}`, body: `राइडर ने बताया: ${v.detail}। सौंपने से पहले ठीक करें।` }),
+    KN: (v) => ({ title: `ಐಟಂ ಸಮಸ್ಯೆ · ${v.orderNumber}`, body: `ರೈಡರ್ ಹೇಳಿದ್ದು: ${v.detail}. ಹಸ್ತಾಂತರಿಸುವ ಮೊದಲು ಸರಿಪಡಿಸಿ.` }),
+  },
+  RIDER_PACKAGING_ISSUE: {
+    EN: (v) => ({ title: `Packaging problem · ${v.orderNumber}`, body: `The rider reported: ${v.detail}.` }),
+    HI: (v) => ({ title: `पैकेजिंग समस्या · ${v.orderNumber}`, body: `राइडर ने बताया: ${v.detail}।` }),
+    KN: (v) => ({ title: `ಪ್ಯಾಕೇಜಿಂಗ್ ಸಮಸ್ಯೆ · ${v.orderNumber}`, body: `ರೈಡರ್ ಹೇಳಿದ್ದು: ${v.detail}.` }),
+  },
+  RIDER_WAITING_LATE: {
+    EN: (v) => ({ title: `⏰ Rider waiting · ${v.orderNumber}`, body: `The food is ${v.minutes} min past its ready time. Mark it ready, or add time.` }),
+    HI: (v) => ({ title: `⏰ राइडर इंतज़ार में · ${v.orderNumber}`, body: `खाना तैयार होने के समय से ${v.minutes} मिनट ज़्यादा। तैयार मार्क करें या समय बढ़ाएँ।` }),
+    KN: (v) => ({ title: `⏰ ರೈಡರ್ ಕಾಯುತ್ತಿದ್ದಾರೆ · ${v.orderNumber}`, body: `ಊಟ ಸಿದ್ಧವಾಗುವ ಸಮಯಕ್ಕಿಂತ ${v.minutes} ನಿಮಿಷ ಹೆಚ್ಚು. ಸಿದ್ಧ ಎಂದು ಗುರುತಿಸಿ ಅಥವಾ ಸಮಯ ಹೆಚ್ಚಿಸಿ.` }),
+  },
   LOW_STOCK: {
     EN: (v) => ({ title: `Low stock: ${v.name}`, body: `${v.available} left. Restock or it goes out of stock.` }),
     HI: (v) => ({ title: `कम स्टॉक: ${v.name}`, body: `${v.available} बचे हैं।` }),

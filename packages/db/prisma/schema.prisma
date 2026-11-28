@@ -180,16 +180,40 @@ enum AdminRole {
   AUDITOR
   ACCOUNT_MANAGER // owns a book of stores: health, churn risk, follow-ups (mobile view)
   DISPATCHER // city dispatcher: only Driver assignment, only for their cities (cityIds must not be empty)
+  // Area managers: one per level of the map. Each works only inside its own area and can add people below it.
+  ZONE_HEAD // a zone (group of states, e.g. South)
+  STATE_HEAD // one state
+  DISTRICT_MANAGER // one district
+  AREA_MANAGER // one or more areas of a city (e.g. Indiranagar)
+  PINCODE_EXECUTIVE // a few PIN codes
+}
+
+/// How much of the map an admin covers. NATIONAL = everywhere.
+enum GeoLevel {
+  NATIONAL
+  ZONE
+  STATE
+  DISTRICT
+  CITY
+  AREA
+  PINCODE
 }
 
 model AdminUser {
-  id        String    @id @default(uuid())
-  userId    String    @unique
-  user      User      @relation(fields: [userId], references: [id])
-  role      AdminRole
-  cityIds   String[] // scope; empty = all cities
-  isActive  Boolean   @default(true)
-  createdAt DateTime  @default(now())
+  id         String    @id @default(uuid())
+  userId     String    @unique
+  user       User      @relation(fields: [userId], references: [id])
+  role       AdminRole
+  /// Area of work: the level and the ids at that level (zone / state / district / city / area ids, or PIN codes).
+  scopeLevel GeoLevel  @default(NATIONAL)
+  scopeIds   String[]  @default([])
+  /// Derived from the area of work (kept up to date by the API): the cities it covers; empty = all cities.
+  cityIds    String[]
+  /// Derived: for AREA / PINCODE admins, only stores in these areas or PIN codes (inside cityIds).
+  areaIds    String[]  @default([])
+  pincodes   String[]  @default([])
+  isActive   Boolean   @default(true)
+  createdAt  DateTime  @default(now())
 
   reviewedDocuments PartnerDocument[]   @relation("documentReviewer")
   adminActions      AdminAction[]
@@ -206,14 +230,51 @@ model AdminUser {
 // 2. GEOGRAPHY & SERVICEABILITY
 // ---------------------------------------------------------------------
 
+/// The map, top down: Zone (Region) → State → District → City → Area (Zone model) → PIN code.
+/// Shown as "Zone" in the console (e.g. South Zone = Karnataka, Kerala, Tamil Nadu…).
+model Region {
+  id       String     @id @default(uuid())
+  name     String     @unique
+  isActive Boolean    @default(true)
+  states   GeoState[]
+
+  @@map("regions")
+}
+
+model GeoState {
+  id        String     @id @default(uuid())
+  name      String     @unique // matches City.state, e.g. "Karnataka"
+  code      String     @unique // e.g. "KA"
+  regionId  String
+  region    Region     @relation(fields: [regionId], references: [id])
+  isActive  Boolean    @default(true)
+  districts District[]
+
+  @@map("geo_states")
+}
+
+model District {
+  id       String   @id @default(uuid())
+  name     String
+  stateId  String
+  state    GeoState @relation(fields: [stateId], references: [id])
+  isActive Boolean  @default(true)
+  cities   City[]
+
+  @@unique([stateId, name])
+  @@map("districts")
+}
+
 model City {
-  id        String  @id @default(uuid())
-  name      String
-  state     String // e.g. "Karnataka" — drives StateDrugRule & legal rider
-  isActive  Boolean @default(true)
-  timezone  String  @default("Asia/Kolkata")
-  centerLat Float
-  centerLng Float
+  id         String    @id @default(uuid())
+  name       String
+  state      String // e.g. "Karnataka" — drives StateDrugRule & legal rider
+  districtId String?
+  district   District? @relation(fields: [districtId], references: [id])
+  isActive   Boolean   @default(true)
+  timezone   String    @default("Asia/Kolkata")
+  centerLat  Float
+  centerLng  Float
 
   zones     Zone[]
   pincodes  Pincode[]
@@ -683,21 +744,21 @@ model Pathologist {
 }
 
 model Pharmacist {
-  id               String    @id @default(uuid())
-  storeId          String
-  store            Store     @relation(fields: [storeId], references: [id])
-  userId           String? // if the pharmacist logs in as a PartnerMember
-  user             User?     @relation(fields: [userId], references: [id])
-  name             String
-  registrationNo   String
-  stateCouncil     String
-  certificateDocId String?
-  isActive         Boolean   @default(true)
-  consentAt        DateTime? // "prescriptions will be verified before dispatch"
+  id                String    @id @default(uuid())
+  storeId           String
+  store             Store     @relation(fields: [storeId], references: [id])
+  userId            String? // if the pharmacist logs in as a PartnerMember
+  user              User?     @relation(fields: [userId], references: [id])
+  name              String
+  registrationNo    String
+  stateCouncil      String
+  certificateDocId  String?
+  isActive          Boolean   @default(true)
+  consentAt         DateTime? // "prescriptions will be verified before dispatch"
   // Manual duty switch that beats the weekly shifts until it expires (end of that IST day).
-  dutyOverride      Boolean?  // true = on duty now, false = off duty now
+  dutyOverride      Boolean? // true = on duty now, false = off duty now
   dutyOverrideUntil DateTime?
-  createdAt        DateTime  @default(now())
+  createdAt         DateTime  @default(now())
 
   shifts  PharmacistShift[]
   reviews Prescription[]    @relation("pharmacistReviewer")
@@ -1057,9 +1118,9 @@ model Prescription {
   refillsUsed     Int                @default(0)
   createdAt       DateTime           @default(now())
 
-  items  PrescriptionItem[]
+  items       PrescriptionItem[]
   labBookings LabBooking[]
-  orders Order[]
+  orders      Order[]
 
   @@index([customerId, status])
   @@index([storeId, status])
@@ -1189,29 +1250,29 @@ model Order {
   currentEtaAt        DateTime? // live, re-computed
 
   // timestamps of the lifecycle
-  placedAt           DateTime?
-  acceptedAt         DateTime?
-  preparingAt        DateTime?
-  readySoonAt        DateTime?
-  readySoonWindowMin Int?
-  readyAt            DateTime?
-  pickedUpAt         DateTime?
-  deliveredAt        DateTime?
-  completedAt        DateTime?
-  cancelledAt        DateTime?
-  cancelledBy        String? // CUSTOMER | STORE | ADMIN | SYSTEM
+  placedAt             DateTime?
+  acceptedAt           DateTime?
+  preparingAt          DateTime?
+  readySoonAt          DateTime?
+  readySoonWindowMin   Int?
+  readyAt              DateTime?
+  pickedUpAt           DateTime?
+  deliveredAt          DateTime?
+  completedAt          DateTime?
+  cancelledAt          DateTime?
+  cancelledBy          String? // CUSTOMER | STORE | ADMIN | SYSTEM
   // Doorstep check after delivery: the rider waits while the customer checks the items (grocery / local stores).
   returnWindowEndsAt   DateTime?
   returnWindowClosedAt DateTime?
   returnWindowOutcome  String? // NO_RETURN (customer happy) | RETURNED | EXPIRED (time ran out)
-  cancelReason       String?
-  rejectReason       String?
+  cancelReason         String?
+  rejectReason         String?
   // Order SLA (apps/core-api/src/modules/orders/sla.ts): why it ended, whose fault, and who gets what.
-  cancelCode         String? // CancelCode, e.g. ACCEPT_TIMEOUT, OPS_NO_RIDER, FAIL_CUSTOMER_UNAVAILABLE
-  cancelFault        String? // CUSTOMER | STORE | PLATFORM | RIDER | NO_FAULT
-  cancelStage        String? // BEFORE_ACCEPT | PREPARING | READY | PICKED_UP
-  storeCompensation  Int     @default(0) // paise Delivez owes the shop for goods it cannot sell (cooked food)
-  customerDue        Int     @default(0) // COD: paise the customer should have paid but didn't (recorded, not charged)
+  cancelCode           String? // CancelCode, e.g. ACCEPT_TIMEOUT, OPS_NO_RIDER, FAIL_CUSTOMER_UNAVAILABLE
+  cancelFault          String? // CUSTOMER | STORE | PLATFORM | RIDER | NO_FAULT
+  cancelStage          String? // BEFORE_ACCEPT | PREPARING | READY | PICKED_UP
+  storeCompensation    Int       @default(0) // paise Delivez owes the shop for goods it cannot sell (cooked food)
+  customerDue          Int       @default(0) // COD: paise the customer should have paid but didn't (recorded, not charged)
 
   // security
   handoverOtp String? // rider ↔ store (also encoded as QR)
@@ -1530,6 +1591,8 @@ model DeliveryTask {
   riderEarning       Int? // paise
   codToCollect       Int     @default(0)
   codCollected       Boolean @default(false)
+  codMode            String? // CASH | UPI — how the customer paid the rider
+  codReference       String? // UPI: the 12-digit UTR the customer's app shows
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1613,37 +1676,129 @@ enum RiderStatus {
 }
 
 model Rider {
-  id          String      @id @default(uuid())
-  userId      String      @unique
-  user        User        @relation(fields: [userId], references: [id])
-  riderCode   String      @unique // DZR-00421
-  status      RiderStatus @default(ONBOARDING)
-  vehicleType String? // BIKE | SCOOTER | BICYCLE | EV
-  cityId      String?
-  isOnline    Boolean     @default(false)
-  lastLat     Float?
-  lastLng     Float?
-  lastSeenAt  DateTime?
-  avgRating   Float       @default(0)
+  id             String      @id @default(uuid())
+  userId         String      @unique
+  user           User        @relation(fields: [userId], references: [id])
+  riderCode      String      @unique // DZR-00421
+  status         RiderStatus @default(ONBOARDING)
+  vehicleType    String? // BIKE | SCOOTER | BICYCLE | EV
+  cityId         String?
+  isOnline       Boolean     @default(false)
+  lastLat        Float?
+  lastLng        Float?
+  lastSeenAt     DateTime?
+  avgRating      Float       @default(0)
   /// Paused by ops (no new orders). Offline without this = went offline unexpectedly.
-  pausedAt    DateTime?
+  pausedAt       DateTime?
   /// Set with status SUSPENDED: the app shows "Account restricted" with this reason.
-  suspendedAt   DateTime?
-  suspendReason String?
+  suspendedAt    DateTime?
+  suspendReason  String?
   /// Service module ops assigned on approval (the agent app's AgentModule name, e.g. "food", "ecommerce").
   assignedModule String?
   /// Hub ops assigned on approval, shown to the rider ("Hub: …").
-  hubName       String?
-  createdAt   DateTime    @default(now())
+  hubName        String?
+  createdAt      DateTime    @default(now())
 
-  tasks       DeliveryTask[]
-  batches     DeliveryBatch[]
-  application RiderApplication?
-  documents   RiderDocument[]
-  offers      DeliveryOffer[]
+  tasks        DeliveryTask[]
+  batches      DeliveryBatch[]
+  application  RiderApplication?
+  documents    RiderDocument[]
+  offers       DeliveryOffer[]
+  shifts       RiderShift[]
+  /// The company vehicle ops assigned (riders whose application says COMPANY_PROVIDED).
+  fleetVehicle FleetVehicle?     @relation("FleetVehicleRider")
 
   @@index([cityId, isOnline])
   @@map("riders")
+}
+
+// ---------------------------------------------------------------------
+// Rider attendance (Delivez Agent app: Punch In / breaks / Punch Out) and company vehicles
+// ---------------------------------------------------------------------
+
+enum FleetVehicleStatus {
+  ACTIVE
+  IN_REPAIR
+  RETIRED
+}
+
+/// A Delivez-owned vehicle. Ops assign it to one rider; the rider checks it at punch-in and returns it at punch-out.
+model FleetVehicle {
+  id              String             @id @default(uuid())
+  /// Number plate, upper case without spaces (KA01AB1234).
+  registration    String             @unique
+  /// BIKE | THREE_WHEELER | FOUR_WHEELER | TRUCK (the app's VehicleCategory codes).
+  category        String
+  /// Make / model or a fleet note.
+  description     String             @default("")
+  cityId          String?
+  hubName         String?
+  status          FleetVehicleStatus @default(ACTIVE)
+  assignedRiderId String?            @unique
+  assignedRider   Rider?             @relation("FleetVehicleRider", fields: [assignedRiderId], references: [id])
+  assignedAt      DateTime?
+  /// Closing odometer of the last return.
+  lastOdometerKm  Int?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  shifts RiderShift[]
+
+  @@index([cityId, status])
+  @@map("fleet_vehicles")
+}
+
+/// One shift: punch-in selfie + GPS (+ company vehicle check), breaks, punch-out selfie + GPS (+ vehicle return).
+/// At most one open shift (punchOutAt null) per rider — partial unique index in the migration.
+model RiderShift {
+  id                String        @id @default(uuid())
+  riderId           String
+  rider             Rider         @relation(fields: [riderId], references: [id], onDelete: Cascade)
+  /// The app's own shift id: sending the same punch-in twice returns the same shift.
+  clientRef         String?
+  punchInAt         DateTime      @default(now())
+  punchInSelfieKey  String
+  punchInSelfieAt   DateTime
+  punchInLat        Float
+  punchInLng        Float
+  punchInAccuracyM  Float?
+  punchInAddress    String?
+  punchOutAt        DateTime?
+  punchOutSelfieKey String?
+  punchOutSelfieAt  DateTime?
+  punchOutLat       Float?
+  punchOutLng       Float?
+  punchOutAccuracyM Float?
+  punchOutAddress   String?
+  /// RIDER, or ADMIN when ops closed a forgotten shift.
+  endedBy           String?
+  endNote           String?
+  vehicleId         String?
+  vehicle           FleetVehicle? @relation(fields: [vehicleId], references: [id])
+  /// {registration, category, checks[{id,label}], photoKey, photoCapturedAt, verifiedAt}
+  vehicleCheck      Json?
+  /// {checks[{id,label}], photoKey, photoCapturedAt, newDamage, issueNote, closingOdometerKm, returnedAt}
+  vehicleReturn     Json?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  breaks RiderShiftBreak[]
+
+  @@unique([riderId, clientRef])
+  @@index([riderId, punchInAt])
+  @@index([punchInAt])
+  @@map("rider_shifts")
+}
+
+model RiderShiftBreak {
+  id        String     @id @default(uuid())
+  shiftId   String
+  shift     RiderShift @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  startedAt DateTime   @default(now())
+  endedAt   DateTime?
+
+  @@index([shiftId])
+  @@map("rider_shift_breaks")
 }
 
 // Rider app sign-up (Delivez Agent app): the steps a new delivery partner fills before ops approve them.
@@ -2297,17 +2452,17 @@ model LabBooking {
   collectorPhone      String?
   collectorAssignedAt DateTime?
 
-  confirmedAt    DateTime?
-  collectedAt    DateTime?
-  processingAt   DateTime?
-  reportReadyAt  DateTime?
-  cancelledAt    DateTime?
-  cancelledBy    String? // CUSTOMER | STORE | ADMIN | SYSTEM
-  cancelReason   String?
-  customerNote   String?
-  isTestBooking  Boolean   @default(false)
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  confirmedAt   DateTime?
+  collectedAt   DateTime?
+  processingAt  DateTime?
+  reportReadyAt DateTime?
+  cancelledAt   DateTime?
+  cancelledBy   String? // CUSTOMER | STORE | ADMIN | SYSTEM
+  cancelReason  String?
+  customerNote  String?
+  isTestBooking Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   items   LabBookingItem[]
   events  LabBookingEvent[]

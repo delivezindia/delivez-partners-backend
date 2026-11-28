@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { OrderStatus, Prisma } from '@delivez/db';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AdminContext } from '../admin/admin.guard';
+import { storeFilter } from '../admin/geo-scope';
 import { istDate, istDayStart, SOLD } from '../orders/order-reports.service';
 
 const IST_MS = 5.5 * 3600_000;
@@ -41,7 +42,7 @@ export class AdminReportsService {
     return process.env.NODE_ENV === 'production' ? { isTestOrder: false } : {};
   }
   private storeScope(admin: AdminContext): Prisma.StoreWhereInput {
-    return admin.cityIds.length ? { cityId: { in: admin.cityIds } } : {};
+    return storeFilter(admin);
   }
 
   /** Orders that the timeout rejected (the store never answered). */

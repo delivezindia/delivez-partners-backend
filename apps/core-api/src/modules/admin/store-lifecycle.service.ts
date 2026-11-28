@@ -8,6 +8,7 @@ import { requiredDocuments } from '../onboarding/flows';
 import { OnboardingService } from '../onboarding/onboarding.service';
 import { docLabel, LIMITED_READINESS, LIVE_READINESS } from '../onboarding/readiness';
 import type { AdminContext } from './admin.guard';
+import { storeInScope } from './geo-scope';
 
 export type LifecycleAction = 'START_REVIEW' | 'APPROVE_LIVE' | 'APPROVE_LIMITED' | 'REQUEST_CHANGES' | 'REJECT' | 'SUSPEND' | 'REINSTATE' | 'PAUSE' | 'RESUME';
 
@@ -81,7 +82,7 @@ export class StoreLifecycleService {
     const rule = TRANSITIONS[action];
     const store = await this.prisma.store.findUnique({ where: { id: storeId }, include: { onboarding: true } });
     if (!store) throw new ApiError(HttpStatus.NOT_FOUND, 'STORE_NOT_FOUND', 'Store not found');
-    assertCityScope(admin, store.cityId);
+    assertCityScope(admin, store);
 
     if (!rule.from.includes(store.status)) {
       throw new ApiError(HttpStatus.CONFLICT, 'STORE_INVALID_TRANSITION', `A ${store.status} store cannot be moved this way`, { status: store.status });
@@ -158,8 +159,9 @@ export class StoreLifecycleService {
   }
 }
 
-export function assertCityScope(admin: AdminContext, cityId: string | null) {
-  if (admin.cityIds.length && (!cityId || !admin.cityIds.includes(cityId))) {
-    throw new ApiError(HttpStatus.FORBIDDEN, 'CITY_OUT_OF_SCOPE', 'This store is outside your cities');
+/** Refuses a store outside the admin's area of work (its cities, and for area / PIN-code admins its areas or PIN codes). */
+export function assertCityScope(admin: AdminContext, store: { cityId: string | null; zoneId?: string | null; pincode?: string | null } | null) {
+  if (!storeInScope(admin, store ?? { cityId: null })) {
+    throw new ApiError(HttpStatus.FORBIDDEN, 'CITY_OUT_OF_SCOPE', 'This store is outside your area of work');
   }
 }

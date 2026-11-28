@@ -420,9 +420,9 @@ export class AmService implements OnModuleInit, OnModuleDestroy {
   }
 
   async assign(admin: AdminContext, storeId: string, managerId: string | null) {
-    const store = await this.prisma.store.findUnique({ where: { id: storeId }, select: { cityId: true } });
+    const store = await this.prisma.store.findUnique({ where: { id: storeId }, select: { cityId: true, zoneId: true, pincode: true } });
     if (!store) throw new ApiError(HttpStatus.NOT_FOUND, 'STORE_NOT_FOUND', 'Store not found');
-    assertCityScope(admin, store.cityId);
+    assertCityScope(admin, store);
     if (managerId) {
       const am = await this.prisma.adminUser.findUnique({ where: { id: managerId } });
       if (!am || am.role !== 'ACCOUNT_MANAGER' || !am.isActive) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'NOT_AN_ACCOUNT_MANAGER', 'Pick an active account manager');

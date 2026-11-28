@@ -28,7 +28,7 @@ export class OpsAlertsController {
 
   @Get('board')
   board(@CurrentAdmin() a: AdminContext) {
-    return this.ops.board(a.cityIds);
+    return this.ops.board(a);
   }
 
   @Post('alerts/:id/ack')

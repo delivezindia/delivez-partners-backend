@@ -11,7 +11,11 @@ import { DispatchEngineService } from './dispatch-engine.service';
 import { DECLINE_REASONS, RIDER_STEPS } from './dispatch-rules';
 import { distanceKm } from './driver-assignment';
 import { RiderWorkService } from './rider-work.service';
+import { HANDOVER_MODES, ITEM_CHECK_STATUSES } from './rider-pay';
+import { ZodQuery } from '../../common/zod-query';
+import { MAX_UPLOAD_BYTES } from '../files/storage.service';
 import { FAIL_CODES } from './sla';
+import { COD_MODES, CUSTOMER_STATUSES } from './food-rules';
 
 const lat = z.number().min(-90).max(90);
 const lng = z.number().min(-180).max(180);
@@ -26,7 +30,31 @@ const stepSchema = z.object({
   reason: z.string().trim().max(300).optional(),
   lat: lat.optional(),
   lng: lng.optional(),
+  handoverMode: z.enum(HANDOVER_MODES).optional().describe('DELIVERED: IN_PERSON (default) · CONTACTLESS (code + photo) · SAFE_DROP (photo + place, prepaid only). See task.proof.rules.'),
+  proofPhotoKey: z.string().min(10).max(250).optional().describe('DELIVERED, contactless / safe drop: fileKey from POST tasks/:id/proof/presign'),
+  safeDropPlace: z.string().trim().max(200).optional().describe('DELIVERED, safe drop: where you left it'),
+  codMode: z.enum(COD_MODES).optional().describe('DELIVERED on a COD order: CASH (default) or UPI'),
+  codReference: z.string().trim().max(20).optional().describe('DELIVERED, codMode UPI: the 12-digit UTR from the customer’s payment screen'),
+  customerStatus: z.enum(CUSTOMER_STATUSES).optional().describe('FAILED: NOT_ANSWERING · ASKED_TO_COME_LATER · REFUSED · ADDRESS_NOT_FOUND · REACHABLE_WAITING'),
 });
+const packagingSchema = z.object({
+  sealIntact: z.boolean(),
+  hotColdSeparated: z.boolean().describe('true when there are no cold items'),
+  inThermalBag: z.boolean(),
+  spillSafe: z.boolean(),
+  photoKey: z.string().min(10).max(250).describe('fileKey from POST tasks/:id/proof/presign'),
+  note: z.string().trim().max(300).optional().describe('Needed when any check is false — sent to the shop'),
+});
+const prepDelaySchema = z.object({ note: z.string().trim().max(300).optional() });
+const itemsCheckSchema = z.object({
+  items: z.array(z.object({ lineId: z.string().uuid(), status: z.enum(ITEM_CHECK_STATUSES), note: z.string().trim().max(200).optional() })).min(1).max(200),
+});
+const photoPresignSchema = z.object({
+  contentType: z.enum(['image/jpeg', 'image/png', 'image/webp'], { errorMap: () => ({ message: 'Upload a JPG, PNG or WEBP photo' }) }),
+  size: z.number().int().positive().max(MAX_UPLOAD_BYTES, 'Photos must be 10 MB or smaller'),
+});
+const historyQuery = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('YYYY-MM-DD (India time); default today') });
+const earningsQuery = z.object({ from: z.coerce.date().optional(), to: z.coerce.date().optional() });
 
 /**
  * Delivery partner app (Delivez Agent) — work. Go online, send GPS every ~30 s, get one job offer at a time (accept within
@@ -81,6 +109,18 @@ export class RiderWorkController {
     return this.work.tasks(u.userId);
   }
 
+  /** Deliveries you finished that day (delivered, failed, cancelled, returned), with what each earned. */
+  @Get('tasks/history')
+  history(@CurrentUser() u: AuthUser, @ZodQuery(historyQuery) q: z.infer<typeof historyQuery>) {
+    return this.work.history(u.userId, q.date);
+  }
+
+  /** Earnings per day (default the last 7 days), today's totals, and cash collected to hand in. Paise. */
+  @Get('earnings')
+  earnings(@CurrentUser() u: AuthUser, @ZodQuery(earningsQuery) q: z.infer<typeof earningsQuery>) {
+    return this.work.earnings(u.userId, q);
+  }
+
   @Get('tasks/:taskId')
   task(@CurrentUser() u: AuthUser, @Param('taskId', ParseUUIDPipe) id: string) {
     return this.work.task(u.userId, id);
@@ -90,6 +130,34 @@ export class RiderWorkController {
   @HttpCode(200)
   step(@CurrentUser() u: AuthUser, @Param('taskId', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(stepSchema)) b: z.infer<typeof stepSchema>) {
     return this.work.step(u.userId, id, b);
+  }
+
+  /** At the shop, before pickup: OK / MISSING / WRONG / DAMAGED for every item (lineId from the task). Problems go to the shop's screen. */
+  @Post('tasks/:taskId/items-check')
+  @HttpCode(200)
+  itemsCheck(@CurrentUser() u: AuthUser, @Param('taskId', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(itemsCheckSchema)) b: z.infer<typeof itemsCheckSchema>) {
+    return this.work.itemsCheck(u.userId, id, b.items);
+  }
+
+  /** Food orders, at the counter: seal, hot/cold, thermal bag, spills + a photo. Any problem needs a note and goes to the shop. */
+  @Post('tasks/:taskId/packaging-check')
+  @HttpCode(200)
+  packagingCheck(@CurrentUser() u: AuthUser, @Param('taskId', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(packagingSchema)) b: z.infer<typeof packagingSchema>) {
+    return this.work.packagingCheck(u.userId, id, b);
+  }
+
+  /** Waiting at the shop and the food is past its ready time (+5 min): tells the shop and the hub. */
+  @Post('tasks/:taskId/prep-delay')
+  @HttpCode(200)
+  prepDelay(@CurrentUser() u: AuthUser, @Param('taskId', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(prepDelaySchema)) b: z.infer<typeof prepDelaySchema>) {
+    return this.work.prepDelay(u.userId, id, b.note);
+  }
+
+  /** Upload link for the delivery photo or the food packaging photo. PUT the bytes to uploadUrl, then send fileKey. */
+  @Post('tasks/:taskId/proof/presign')
+  @HttpCode(200)
+  proofPresign(@CurrentUser() u: AuthUser, @Param('taskId', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(photoPresignSchema)) b: z.infer<typeof photoPresignSchema>) {
+    return this.work.presignProof(u.userId, id, b.contentType, b.size);
   }
 }
 

@@ -17,7 +17,7 @@ const RUNNING = ['LIVE', 'LIMITED', 'PAUSED', 'SUSPENDED'];
 export const ORDER_REMINDER_SECONDS = 60;
 const ACCEPT_WINDOW_SECONDS = 180;
 const REMIND_TO: PartnerRole[] = ['OWNER', 'MANAGER', 'PHARMACIST'];
-const SUPPORT_ADMINS: AdminRole[] = ['FOUNDER', 'HEAD_OF_OPS', 'REGIONAL_HEAD', 'CITY_OPS', 'SUPPORT'];
+const SUPPORT_ADMINS: AdminRole[] = ROLES.SUPPORT;
 
 type Recipient = { userId: string; language: string; phone?: string; role?: PartnerRole };
 interface Outgoing {
@@ -203,9 +203,18 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       case 'order.sla_breach': {
         // Running late is the shop's to fix; stuck orders, missing riders and door waits go to city ops.
         if (d.kind === 'PREP_LATE') return this.toStore(e, storeId!, ['OWNER', 'MANAGER', 'KITCHEN_LEAD'], { app: 'PARTNERS', code: 'ORDER_LATE', vars: { orderNumber: d.orderNumber, minutes: d.minutes }, url: orders(d.orderNumber), tag: `late-${d.orderId}`, urgent: true });
-        return this.deliver(e, await this.admins(ROLES.OPERATE_STORES, d.cityId ?? null), { app: 'ADMIN', code: 'ADMIN_SLA', vars: { kind: d.kind, orderNumber: d.orderNumber, minutes: d.minutes, store: await this.storeName(storeId!) }, url: `/orders?q=${d.orderNumber}`, tag: `sla-${d.kind}-${d.orderId}`, storeId });
+        return this.deliver(e, await this.admins(ROLES.OPERATE_STORES, d.cityId ?? null, storeId), { app: 'ADMIN', code: 'ADMIN_SLA', vars: { kind: d.kind, orderNumber: d.orderNumber, minutes: d.minutes, store: await this.storeName(storeId!) }, url: `/orders?q=${d.orderNumber}`, tag: `sla-${d.kind}-${d.orderId}`, storeId });
       }
       case 'delivery.task_updated': {
+        // The rider's checks at the counter (rider app): wrong / missing items, packaging, food late.
+        if (d.action === 'ITEM_ISSUE' || d.action === 'PACKAGING_ISSUE' || d.action === 'PREP_DELAYED') {
+          const o = await this.prisma.order.findUnique({ where: { id: d.orderId }, select: { orderNumber: true } });
+          if (!o) return;
+          const list = (d.issues ?? []) as ({ name: string; status: string } | string)[];
+          const detail = list.map((i) => (typeof i === 'string' ? i.toLowerCase() : `${i.name} ${i.status.toLowerCase()}`)).join(', ').slice(0, 140);
+          const code = d.action === 'ITEM_ISSUE' ? 'RIDER_ITEM_ISSUE' : d.action === 'PACKAGING_ISSUE' ? 'RIDER_PACKAGING_ISSUE' : 'RIDER_WAITING_LATE';
+          return this.toStore(e, storeId!, ORDER_ROLES, { app: 'PARTNERS', code, vars: { orderNumber: o.orderNumber, detail, minutes: d.lateByMin }, url: orders(o.orderNumber), tag: `rider-${d.action}-${d.orderId}`, urgent: true });
+        }
         if (d.status !== 'ARRIVED_AT_PICKUP') return;
         const o = await this.prisma.order.findUnique({ where: { id: d.orderId }, select: { orderNumber: true, status: true } });
         if (!o) return;
@@ -269,23 +278,23 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
 
       // ---- Admin console
       case 'support.ticket_created':
-        return this.deliver(e, await this.admins(SUPPORT_ADMINS, d.cityId ?? null), { app: 'ADMIN', code: 'ADMIN_SUPPORT', vars: { store: d.storeName, ticket: d.ticketNumber, subject: d.subject }, url: `/support?ticket=${d.ticketId}`, tag: `ticket-${d.ticketId}`, storeId });
+        return this.deliver(e, await this.admins(SUPPORT_ADMINS, d.cityId ?? null, storeId), { app: 'ADMIN', code: 'ADMIN_SUPPORT', vars: { store: d.storeName, ticket: d.ticketNumber, subject: d.subject }, url: `/support?ticket=${d.ticketId}`, tag: `ticket-${d.ticketId}`, storeId });
       case 'support.partner_replied': {
         // The admin handling it, or the city's support people when nobody has picked it up.
         const owner = d.assignedAdminId ? await this.prisma.adminUser.findFirst({ where: { id: d.assignedAdminId, isActive: true }, select: { user: { select: { id: true, language: true } } } }) : null;
-        const to = owner ? [{ userId: owner.user.id, language: owner.user.language }] : await this.admins(SUPPORT_ADMINS, d.cityId ?? null);
+        const to = owner ? [{ userId: owner.user.id, language: owner.user.language }] : await this.admins(SUPPORT_ADMINS, d.cityId ?? null, storeId);
         return this.deliver(e, to, { app: 'ADMIN', code: 'ADMIN_SUPPORT_REPLY', vars: { store: d.storeName, ticket: d.ticketNumber, subject: d.subject }, url: `/support?ticket=${d.ticketId}`, tag: `ticket-${d.ticketId}`, storeId });
       }
       case 'onboarding.submitted': {
         const s = await this.prisma.store.findUnique({ where: { id: storeId }, select: { name: true, cityId: true, city: { select: { name: true } } } });
         if (!s) return;
-        return this.deliver(e, await this.admins(ROLES.APPROVE_STORES, s.cityId), { app: 'ADMIN', code: 'ADMIN_REVIEW', vars: { store: s.name, score: d.readinessScore, city: s.city?.name }, url: `/stores/${storeId}`, tag: `review-${storeId}`, storeId });
+        return this.deliver(e, await this.admins(ROLES.APPROVE_STORES, s.cityId, storeId), { app: 'ADMIN', code: 'ADMIN_REVIEW', vars: { store: s.name, score: d.readinessScore, city: s.city?.name }, url: `/stores/${storeId}`, tag: `review-${storeId}`, storeId });
       }
       case 'document.uploaded': {
         if (!storeId || !RUNNING.includes(d.storeStatus)) return;
         const s = await this.prisma.store.findUnique({ where: { id: storeId }, select: { name: true, cityId: true } });
         if (!s) return;
-        return this.deliver(e, await this.admins(ROLES.VERIFY_DOCUMENTS, s.cityId), { app: 'ADMIN', code: 'ADMIN_DOC', vars: { store: s.name, label: String(d.type).replace(/_/g, ' ').toLowerCase() }, url: '/documents', tag: `doc-${d.documentId}`, storeId });
+        return this.deliver(e, await this.admins(ROLES.VERIFY_DOCUMENTS, s.cityId, storeId), { app: 'ADMIN', code: 'ADMIN_DOC', vars: { store: s.name, label: String(d.type).replace(/_/g, ' ').toLowerCase() }, url: '/documents', tag: `doc-${d.documentId}`, storeId });
       }
     }
   }
@@ -301,9 +310,14 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     return this.deliver(e, members.map((m) => ({ userId: m.user.id, language: m.user.language, phone: m.user.phone, role: m.role })), { ...out, storeId });
   }
 
-  private async admins(roles: AdminRole[], cityId: string | null) {
+  /** Active admins with one of `roles` whose area of work covers this city (and, for area / PIN-code admins, this store). */
+  private async admins(roles: AdminRole[], cityId: string | null, storeId?: string | null) {
+    const store = storeId ? await this.prisma.store.findUnique({ where: { id: storeId }, select: { zoneId: true, pincode: true } }) : null;
+    const fine: Prisma.AdminUserWhereInput[] = [{ areaIds: { isEmpty: true }, pincodes: { isEmpty: true } }];
+    if (store?.zoneId) fine.push({ areaIds: { has: store.zoneId } });
+    if (store?.pincode) fine.push({ pincodes: { has: store.pincode } });
     const rows = await this.prisma.adminUser.findMany({
-      where: { isActive: true, role: { in: roles }, ...(cityId ? { OR: [{ cityIds: { isEmpty: true } }, { cityIds: { has: cityId } }] } : { cityIds: { isEmpty: true } }) },
+      where: { isActive: true, role: { in: roles }, ...(cityId ? { OR: [{ cityIds: { isEmpty: true } }, { cityIds: { has: cityId } }] } : { cityIds: { isEmpty: true } }), AND: [{ OR: fine }] },
       select: { user: { select: { id: true, language: true } } },
     });
     return rows.map((r) => ({ userId: r.user.id, language: r.user.language }));

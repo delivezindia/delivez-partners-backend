@@ -8,6 +8,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { LOGGED, orderAlert, rank, RIDER, ROW_ACTIONS, type AlertLevel } from './ops-alerts';
 import { OrderStateService, type OrderActor } from './order-state.service';
 import { OrdersService } from './orders.service';
+import { asScope, isScoped, storeFilter, type Area } from '../admin/geo-scope';
 
 const ACTIVE = ['AWAITING_RX_REVIEW', 'PLACED', 'ACCEPTED', 'PREPARING', 'READY_SOON', 'READY', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'ARRIVED'] as const;
 const RIDER_BUSY = ['ASSIGNED', 'EN_ROUTE_TO_PICKUP', 'ARRIVED_AT_PICKUP', 'WAITING_AT_PICKUP', 'PICKED_UP', 'EN_ROUTE_TO_DROP', 'ARRIVED_AT_DROP'] as const;
@@ -69,8 +70,10 @@ export class OpsAlertsService {
     private readonly messaging: MessagingService,
   ) {}
 
-  private scope(cityIds: string[]): Prisma.OrderWhereInput {
-    return cityIds.length ? { store: { cityId: { in: cityIds } } } : {};
+  /** Orders of stores inside the admin's area of work (cities, narrowed to areas / PIN codes). Empty = everywhere. */
+  private scope(area: Area): Prisma.OrderWhereInput {
+    const s = asScope(area);
+    return isScoped(s) ? { store: storeFilter(s) } : {};
   }
 
   private async adminName(admin: AdminContext) {
@@ -82,8 +85,9 @@ export class OpsAlertsService {
   // Board
   // ------------------------------------------------------------------
 
-  async board(cityIds: string[], now = new Date()) {
-    const rows = await this.prisma.order.findMany({ where: { ...this.scope(cityIds), status: { in: [...ACTIVE] } }, select: ORDER_SELECT, orderBy: { placedAt: 'asc' }, take: 500 });
+  async board(area: Area, now = new Date()) {
+    const cityIds = asScope(area).cityIds;
+    const rows = await this.prisma.order.findMany({ where: { ...this.scope(area), status: { in: [...ACTIVE] } }, select: ORDER_SELECT, orderBy: { placedAt: 'asc' }, take: 500 });
     const recs = await this.prisma.opsAlert.findMany({ where: { orderId: { in: rows.map((r) => r.id) }, OR: [{ resolvedAt: null }, { resolvedBy: { not: 'System' } }] } });
     // One record per order: an open one beats a resolved one, then the higher level.
     const score = (a: (typeof recs)[number]) => (a.resolvedAt ? 0 : 10) + rank(a.level as AlertLevel);
@@ -236,7 +240,7 @@ export class OpsAlertsService {
   // Actions from an alert
   // ------------------------------------------------------------------
 
-  private async order(orderId: string, cityIds: string[]) {
+  private async order(orderId: string, cityIds: Area) {
     const o = await this.prisma.order.findFirst({ where: { id: orderId, ...this.scope(cityIds) }, include: { store: { select: { name: true, cityId: true } }, customer: { include: { user: { select: { id: true, phone: true, fullName: true } } } }, deliveryTask: true } });
     if (!o) throw new ApiError(HttpStatus.NOT_FOUND, 'ORDER_NOT_FOUND', 'Order not found');
     return o;
@@ -249,7 +253,7 @@ export class OpsAlertsService {
 
   /** Ops updates the prep time from the board (same rules as the shop's "Delay"). */
   async updatePrep(orderId: string, minutes: number, reason: string, admin: AdminContext, actor: OrderActor) {
-    const o = await this.order(orderId, admin.cityIds);
+    const o = await this.order(orderId, admin);
     const view = await this.orders.delay(o.storeId, orderId, minutes, reason, actor);
     await this.recordAction(orderId, admin, 'PREP_UPDATED');
     return view;
@@ -257,7 +261,7 @@ export class OpsAlertsService {
 
   /** Breach escalation: city leads and the head of ops are alerted. */
   async escalate(orderId: string, note: string | undefined, admin: AdminContext) {
-    const o = await this.order(orderId, admin.cityIds);
+    const o = await this.order(orderId, admin);
     const by = await this.adminName(admin);
     const leads = await this.prisma.adminUser.findMany({
       where: { isActive: true, role: { in: ['HEAD_OF_OPS', 'REGIONAL_HEAD'] }, id: { not: admin.adminId }, ...(o.store.cityId ? { OR: [{ cityIds: { isEmpty: true } }, { cityIds: { has: o.store.cityId } }] } : {}) },
@@ -280,7 +284,7 @@ export class OpsAlertsService {
   async releaseRider(taskId: string, admin: AdminContext, actor: OrderActor) {
     const t = await this.prisma.deliveryTask.findUnique({ where: { id: taskId } });
     if (!t?.orderId) throw new ApiError(HttpStatus.NOT_FOUND, 'TASK_NOT_FOUND', 'Delivery task not found');
-    await this.order(t.orderId, admin.cityIds);
+    await this.order(t.orderId, admin);
     if (!RELEASABLE.includes(t.status)) throw new ApiError(HttpStatus.CONFLICT, 'TASK_NOT_RELEASABLE', t.status === 'PICKED_UP' || t.status.includes('DROP') ? 'The rider already has the food — it can’t be swapped now' : 'No rider to swap yet');
     await this.prisma.$transaction((tx) => this.state.setTask(tx, t, 'SEARCHING_RIDER', { rider: { disconnect: true }, assignedAt: null, arrivedPickupAt: null, waitingStartedAt: null, searchStartedAt: new Date() }, actor.kind));
     await this.recordAction(t.orderId, admin, 'RIDER_SWAPPED');
@@ -289,7 +293,7 @@ export class OpsAlertsService {
 
   /** "Sorry, running late" to the customer — once per order. */
   async apologise(orderId: string, admin: AdminContext, actor: OrderActor) {
-    const o = await this.order(orderId, admin.cityIds);
+    const o = await this.order(orderId, admin);
     const phone = o.customer?.user.phone;
     if (!phone) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'NO_CUSTOMER_PHONE', 'No phone number on this order');
     const sent = await this.prisma.orderStatusEvent.findFirst({ where: { orderId, meta: { path: ['apology'], equals: true } } });

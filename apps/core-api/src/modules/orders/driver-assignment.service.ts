@@ -5,6 +5,7 @@ import { AuditService } from '../../events/audit.service';
 import { EventBus } from '../../events/event-bus.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AdminContext } from '../admin/admin.guard';
+import { storeFilter } from '../admin/geo-scope';
 import { acceptRate, autoBlocked, autoGaveUp, dispatchConfig } from './dispatch-rules';
 import { actionBlocked, distanceKm, etaMinutes, OPEN_WITH_RIDER, riderBlocked, TAB_STATUSES, type AssignmentTab } from './driver-assignment';
 import { maskPhone } from './orders.service';
@@ -38,9 +39,9 @@ export class DriverAssignmentService {
     private readonly audit: AuditService,
   ) {}
 
-  /** City-scoped admins only see deliveries of stores in their cities (empty = all cities). */
-  private scope(cityIds: string[]): Prisma.DeliveryTaskWhereInput {
-    return { source: 'LOCAL', ...(cityIds.length ? { order: { store: { cityId: { in: cityIds } } } } : {}) };
+  /** Scoped admins only see deliveries of stores in these cities, narrowed to their areas / PIN codes (empty = everywhere). */
+  private scope(cityIds: string[], admin: AdminContext): Prisma.DeliveryTaskWhereInput {
+    return { source: 'LOCAL', ...(cityIds.length ? { order: { store: storeFilter({ cityIds, areaIds: admin.areaIds, pincodes: admin.pincodes }) } } : {}) };
   }
 
   /** Riders of these cities (empty = every rider). City-scoped admins don't see riders with no city. */
@@ -118,7 +119,7 @@ export class DriverAssignmentService {
   /** Counts for the tiles at the top of the screen. */
   async summary(admin: AdminContext, cityId?: string) {
     const cityIds = this.citiesFor(admin, cityId);
-    const scope = this.scope(cityIds);
+    const scope = this.scope(cityIds, admin);
     const today = new Date(Date.now() - ((Date.now() + 5.5 * 3600_000) % 86_400_000)); // midnight IST
     const riderWhere: Prisma.RiderWhereInput = { status: { in: ['ACTIVE', 'OFFLINE'] }, suspendedAt: null, ...this.riderCities(cityIds) };
     const cfg = dispatchConfig();
@@ -164,7 +165,7 @@ export class DriverAssignmentService {
     const s = q.search?.trim();
     const where: Prisma.DeliveryTaskWhereInput = {
       AND: [
-        this.scope(this.citiesFor(admin, q.cityId)),
+        this.scope(this.citiesFor(admin, q.cityId), admin),
         q.tab === 'ALL' ? {} : { status: { in: TAB_STATUSES[q.tab] } },
         s
           ? {
@@ -194,7 +195,7 @@ export class DriverAssignmentService {
   }
 
   private async load(taskId: string, admin: AdminContext) {
-    const t = await this.prisma.deliveryTask.findFirst({ where: { id: taskId, ...this.scope(admin.cityIds) }, include: TASK_INCLUDE });
+    const t = await this.prisma.deliveryTask.findFirst({ where: { id: taskId, ...this.scope(admin.cityIds, admin) }, include: TASK_INCLUDE });
     // 404 (not 403) for another city's delivery, so its existence isn't revealed.
     if (!t) throw new ApiError(HttpStatus.NOT_FOUND, 'TASK_NOT_FOUND', 'Delivery task not found');
     return t;

@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { OnboardingModule } from '../onboarding/onboarding.module';
 import { AdminController } from './admin.controller';
+import { AdminGeoController } from './admin-geo.controller';
+import { AdminGeoService } from './admin-geo.service';
 import { AdminPlatformController } from './admin-platform.controller';
 import { AdminPlatformService } from './admin-platform.service';
 import { AdminGuard } from './admin.guard';
@@ -9,7 +11,7 @@ import { StoreLifecycleService } from './store-lifecycle.service';
 
 @Module({
   imports: [OnboardingModule],
-  controllers: [AdminController, AdminPlatformController],
-  providers: [AdminGuard, AdminService, AdminPlatformService, StoreLifecycleService],
+  controllers: [AdminController, AdminPlatformController, AdminGeoController],
+  providers: [AdminGuard, AdminService, AdminPlatformService, AdminGeoService, StoreLifecycleService],
 })
 export class AdminModule {}

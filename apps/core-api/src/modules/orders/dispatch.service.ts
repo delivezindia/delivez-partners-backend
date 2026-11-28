@@ -5,6 +5,7 @@ import { ApiError } from '../../common/api-exception.filter';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OrderStateService, type OrderActor } from './order-state.service';
 import { handoverQr, maskPhone, OrdersService } from './orders.service';
+import { asScope, isScoped, storeFilter, type Area } from '../admin/geo-scope';
 
 const TEST_RIDER_PHONE = '+919999988888';
 
@@ -31,19 +32,20 @@ export class DispatchService {
     private readonly orders: OrdersService,
   ) {}
 
-  /** City-scoped admins only see orders of stores in their cities (empty = all cities). */
-  private scope(cityIds: string[]): Prisma.OrderWhereInput {
-    return cityIds.length ? { store: { cityId: { in: cityIds } } } : {};
+  /** Scoped admins only see orders of stores inside their area of work (empty = everywhere). */
+  private scope(area: Area): Prisma.OrderWhereInput {
+    const s = asScope(area);
+    return isScoped(s) ? { store: storeFilter(s) } : {};
   }
 
-  /** 404 (not 403) for another city's order, so its existence isn't revealed. */
-  private async assertInScope(orderId: string, cityIds: string[]) {
-    if (!cityIds.length) return;
+  /** 404 (not 403) for an order outside the admin's area, so its existence isn't revealed. */
+  private async assertInScope(orderId: string, cityIds: Area) {
+    if (!isScoped(asScope(cityIds))) return;
     const ok = await this.prisma.order.count({ where: { id: orderId, ...this.scope(cityIds) } });
     if (!ok) throw new ApiError(HttpStatus.NOT_FOUND, 'ORDER_NOT_FOUND', 'Order not found');
   }
 
-  async adminList(q: { storeId?: string; status?: string; q?: string; limit: number; before?: string }, cityIds: string[] = []) {
+  async adminList(q: { storeId?: string; status?: string; q?: string; limit: number; before?: string }, cityIds: Area = []) {
     const scope = this.scope(cityIds);
     const today = new Date(Date.now() - ((Date.now() + 5.5 * 3600_000) % 86_400_000));
     const [rows, active, todayCount, missedToday] = await Promise.all([
@@ -80,7 +82,7 @@ export class DispatchService {
   }
 
   /** Admin detail. In dev the codes are included so an admin can play the rider/customer. */
-  async adminDetail(orderId: string, cityIds: string[] = []) {
+  async adminDetail(orderId: string, cityIds: Area = []) {
     await this.assertInScope(orderId, cityIds);
     const o = await this.prisma.order.findUnique({ where: { id: orderId }, include: { store: { select: { id: true, name: true } }, deliveryTask: true } });
     if (!o) throw new ApiError(HttpStatus.NOT_FOUND, 'ORDER_NOT_FOUND', 'Order not found');
@@ -94,14 +96,14 @@ export class DispatchService {
     };
   }
 
-  async cancel(orderId: string, code: CancelCode, note: string | undefined, actor: OrderActor, cityIds: string[] = []) {
+  async cancel(orderId: string, code: CancelCode, note: string | undefined, actor: OrderActor, cityIds: Area = []) {
     await this.assertInScope(orderId, cityIds);
     await this.state.transition(orderId, 'CANCEL', actor, { reason: note ? `${CANCEL_TEXT[code]} — ${note}` : CANCEL_TEXT[code], code });
     return this.adminDetail(orderId);
   }
 
   /** Assigns the shared test rider (created on first use). */
-  async assign(taskId: string, actor: OrderActor, cityIds: string[] = []) {
+  async assign(taskId: string, actor: OrderActor, cityIds: Area = []) {
     const task = await this.prisma.deliveryTask.findUnique({ where: { id: taskId } });
     if (!task) throw new ApiError(HttpStatus.NOT_FOUND, 'TASK_NOT_FOUND', 'Delivery task not found');
     if (task.orderId) await this.assertInScope(task.orderId, cityIds);
@@ -114,7 +116,7 @@ export class DispatchService {
   }
 
   /** Moves the task like the rider app would, and keeps the order in step. */
-  async step(taskId: string, step: TaskStep, reason: string | undefined, actor: OrderActor, cityIds: string[] = [], code?: CancelCode) {
+  async step(taskId: string, step: TaskStep, reason: string | undefined, actor: OrderActor, cityIds: Area = [], code?: CancelCode) {
     const task = await this.prisma.deliveryTask.findUnique({ where: { id: taskId }, include: { order: { select: { id: true, status: true } } } });
     if (!task?.order) throw new ApiError(HttpStatus.NOT_FOUND, 'TASK_NOT_FOUND', 'Delivery task not found');
     await this.assertInScope(task.order.id, cityIds);

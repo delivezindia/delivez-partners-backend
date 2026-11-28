@@ -5,6 +5,7 @@ import { ApiError } from '../../common/api-exception.filter';
 import { EventBus } from '../../events/event-bus.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AdminContext } from '../admin/admin.guard';
+import { isScoped, storeFilter } from '../admin/geo-scope';
 
 export const PARTNER_CATEGORIES = ['ORDER_ISSUE', 'PAYOUT', 'MENU', 'ACCOUNT', 'TECH', 'OTHER'] as const;
 export type PartnerCategory = (typeof PARTNER_CATEGORIES)[number];
@@ -167,7 +168,7 @@ export class SupportService {
   // ------------------------------------------------------------------
 
   private adminScope(admin: AdminContext): Prisma.SupportTicketWhereInput {
-    return admin.cityIds.length ? { store: { cityId: { in: admin.cityIds } } } : {};
+    return isScoped(admin) ? { store: storeFilter(admin) } : {};
   }
 
   async adminList(admin: AdminContext, q: { status?: string; q?: string }) {

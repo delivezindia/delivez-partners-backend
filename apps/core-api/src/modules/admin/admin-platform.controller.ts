@@ -9,23 +9,30 @@ import { indianPhone } from '../identity/phone';
 import { AdminGuard, AdminRoles, CurrentAdmin, ROLES, type AdminContext } from './admin.guard';
 import { AdminPlatformService } from './admin-platform.service';
 
-const ADMIN_ROLES = ['FOUNDER', 'HEAD_OF_OPS', 'REGIONAL_HEAD', 'CITY_OPS', 'COMPLIANCE', 'FINANCE', 'LEGAL', 'SUPPORT', 'SALES_AGENT', 'AUDITOR', 'ACCOUNT_MANAGER', 'DISPATCHER'] as const;
+const ADMIN_ROLES = ['FOUNDER', 'HEAD_OF_OPS', 'REGIONAL_HEAD', 'CITY_OPS', 'COMPLIANCE', 'FINANCE', 'LEGAL', 'SUPPORT', 'SALES_AGENT', 'AUDITOR', 'ACCOUNT_MANAGER', 'DISPATCHER', 'ZONE_HEAD', 'STATE_HEAD', 'DISTRICT_MANAGER', 'AREA_MANAGER', 'PINCODE_EXECUTIVE'] as const;
+const GEO_LEVELS = ['NATIONAL', 'ZONE', 'STATE', 'DISTRICT', 'CITY', 'AREA', 'PINCODE'] as const;
+/** Area of work: a level of the map and the ids at that level (PIN codes for PINCODE). Older clients send cityIds only. */
+const areaFields = {
+  scopeLevel: z.enum(GEO_LEVELS).optional(),
+  scopeIds: z.array(z.string().trim().min(1).max(60)).max(100).optional(),
+  cityIds: z.array(z.string().uuid()).max(50).optional(),
+};
 const LEGAL_TYPES = ['PARTNER_TNC', 'SLA_TERMS', 'STATE_RIDER', 'PENALTY_FRAMEWORK', 'CUSTOMER_TNC', 'PRIVACY_POLICY', 'RX_DECLARATION', 'WHATSAPP_OPT_IN'] as const;
 
 const addAdminSchema = z.object({
   phone: indianPhone,
   fullName: z.string().trim().min(2).max(80),
   role: z.enum(ADMIN_ROLES),
-  cityIds: z.array(z.string().uuid()).max(50).default([]),
+  ...areaFields,
 });
 const updateAdminSchema = z
-  .object({ role: z.enum(ADMIN_ROLES).optional(), cityIds: z.array(z.string().uuid()).max(50).optional(), isActive: z.boolean().optional() })
+  .object({ role: z.enum(ADMIN_ROLES).optional(), ...areaFields, isActive: z.boolean().optional() })
   .refine((v) => Object.keys(v).length > 0, 'Nothing to change');
 
 const lat = z.coerce.number().min(6).max(37);
 const lng = z.coerce.number().min(68).max(98);
-const addCitySchema = z.object({ name: z.string().trim().min(2).max(60), state: z.string().trim().min(2).max(60), centerLat: lat, centerLng: lng });
-const updateCitySchema = z.object({ isActive: z.boolean().optional(), centerLat: lat.optional(), centerLng: lng.optional() });
+const addCitySchema = z.object({ name: z.string().trim().min(2).max(60), state: z.string().trim().min(2).max(60).optional(), districtId: z.string().uuid().optional(), centerLat: lat, centerLng: lng });
+const updateCitySchema = z.object({ isActive: z.boolean().optional(), centerLat: lat.optional(), centerLng: lng.optional(), districtId: z.string().uuid().optional() });
 const zoneSchema = z.object({ name: z.string().trim().min(2).max(60) });
 const updateZoneSchema = z.object({ isActive: z.boolean().optional(), name: z.string().trim().min(2).max(60).optional() });
 const pincodesSchema = z.object({
@@ -65,8 +72,8 @@ export class AdminPlatformController {
   // --- Team ---------------------------------------------------------
   @Get('team')
   @AdminRoles(...ROLES.MANAGE_TEAM)
-  team() {
-    return this.platform.team();
+  team(@CurrentAdmin() me: AdminContext) {
+    return this.platform.team(me);
   }
 
   @Post('team')
@@ -83,8 +90,8 @@ export class AdminPlatformController {
 
   // --- Cities, zones, PIN codes -------------------------------------
   @Get('cities')
-  cities() {
-    return this.platform.cities();
+  cities(@CurrentAdmin() me: AdminContext) {
+    return this.platform.cities(me);
   }
 
   @Post('cities')
@@ -112,8 +119,8 @@ export class AdminPlatformController {
   }
 
   @Get('cities/:id/pincodes')
-  pincodes(@Param('id', ParseUUIDPipe) id: string) {
-    return this.platform.pincodes(id);
+  pincodes(@Param('id', ParseUUIDPipe) id: string, @CurrentAdmin() me: AdminContext) {
+    return this.platform.pincodes(id, me);
   }
 
   @Post('cities/:id/pincodes')

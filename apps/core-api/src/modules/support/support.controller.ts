@@ -12,7 +12,7 @@ import { PARTNER_CATEGORIES, SupportService } from './support.service';
 
 const EVERYONE = ['OWNER', 'MANAGER', 'KITCHEN_LEAD', 'COUNTER_STAFF', 'PHARMACIST', 'ACCOUNTANT'] as const;
 /** Who answers tickets in the admin console. */
-export const SUPPORT_ROLES = ['FOUNDER', 'HEAD_OF_OPS', 'REGIONAL_HEAD', 'CITY_OPS', 'SUPPORT'] as const;
+export const SUPPORT_ROLES = ROLES.SUPPORT;
 
 const createSchema = z.object({
   category: z.enum(PARTNER_CATEGORIES),

@@ -9,7 +9,13 @@ import { autoBlocked, loadBlocked, type DeclineReason, type RiderStep } from './
 import { DispatchService } from './dispatch.service';
 import { distanceKm, OPEN_WITH_RIDER, TAB_STATUSES } from './driver-assignment';
 import { handoverQr, OrdersService, safeEqual } from './orders.service';
+import { allowedHandoverModes, payConfig, proofNeeded, riderPayout, type HandoverMode, type ItemCheckStatus } from './rider-pay';
 import type { CancelCode } from './sla';
+import { StorageService } from '../files/storage.service';
+import { cashLimitPaise, codBlocker, COD_MODES, CUSTOMER_STATUS_TEXT, isFood, PACKAGING_CHECKS, packagingBlocker, packagingIssues, prepDelayBlocker, prepState, type CodMode, type CustomerStatus, type PackagingCheck } from './food-rules';
+
+/** RIDER_FOOD_PACKAGING_REQUIRED=true: food orders can't leave the counter without the packaging check. */
+const packagingRequired = () => process.env.RIDER_FOOD_PACKAGING_REQUIRED === 'true';
 
 /** Rider must be this close (km) to tap "Arrived" at the shop / at the customer — when their GPS is known. */
 const GEOFENCE_KM = () => Number(process.env.DISPATCH_GEOFENCE_KM ?? 0.5) || 0.5;
@@ -25,16 +31,36 @@ const NEXT: Partial<Record<DeliveryTaskStatus, RiderStep[]>> = {
   ARRIVED_AT_DROP: ['DELIVERED', 'FAILED'],
 };
 
+const RIDER_CHECK_ACTIONS = ['ITEMS_CHECKED', 'PACKAGING_CHECKED', 'PREP_DELAY_REPORTED'] as const;
+
 const TASK_FOR_RIDER = {
   order: {
     select: {
       id: true, orderNumber: true, status: true, paymentMode: true, grandTotal: true, deliveryOtp: true, handoverOtp: true, customerNote: true,
-      items: { select: { productName: true, qty: true } },
-      store: { select: { name: true, phone: true, addressLine1: true, landmark: true, pincode: true } },
+      vertical: true, promisedDeliveryAt: true, currentEtaAt: true, isPriority: true,
+      items: { select: { id: true, productId: true, productName: true, variantName: true, qty: true, unitPrice: true, lineTotal: true, isOutOfStock: true }, orderBy: { id: 'asc' } },
+      store: { select: { id: true, name: true, vertical: true, phone: true, addressLine1: true, addressLine2: true, landmark: true, pincode: true, lat: true, lng: true } },
       customer: { select: { user: { select: { fullName: true } } } },
     },
   },
+  // The rider's checks at the counter: items-check, packaging-check, prep-delay (newest first).
+  events: { where: { OR: RIDER_CHECK_ACTIONS.map((a) => ({ meta: { path: ['action'], equals: a } })) }, orderBy: { createdAt: 'desc' }, take: 30, select: { createdAt: true, meta: true } },
 } satisfies Prisma.DeliveryTaskInclude;
+
+type TaskForRider = Prisma.DeliveryTaskGetPayload<{ include: typeof TASK_FOR_RIDER }>;
+const latest = (t: TaskForRider, action: (typeof RIDER_CHECK_ACTIONS)[number]) => t.events.find((e) => (e.meta as { action?: string } | null)?.action === action);
+
+/** Before the shop hands it over: the rider can still check the items. */
+const BEFORE_PICKUP: DeliveryTaskStatus[] = ['ASSIGNED', 'EN_ROUTE_TO_PICKUP', 'ARRIVED_AT_PICKUP', 'WAITING_AT_PICKUP'];
+const DONE: DeliveryTaskStatus[] = ['DELIVERED', 'FAILED', 'CANCELLED', 'RETURNED_TO_STORE'];
+
+/** India day (IST) containing `d`, as UTC instants. */
+function istDay(d: Date) {
+  const IST = 330 * 60_000;
+  const start = new Date(Math.floor((d.getTime() + IST) / 86_400_000) * 86_400_000 - IST);
+  return { start, end: new Date(start.getTime() + 86_400_000) };
+}
+const istDate = (d: Date) => new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 10);
 
 /**
  * The rider app's work API (Delivez Agent): duty on/off, GPS pings, job offers (accept / decline) and the delivery
@@ -48,6 +74,7 @@ export class RiderWorkService {
     private readonly engine: DispatchEngineService,
     private readonly dispatch: DispatchService,
     private readonly orders: OrdersService,
+    private readonly storage: StorageService,
   ) {}
 
   private async rider(userId: string) {
@@ -62,11 +89,13 @@ export class RiderWorkService {
   async duty(userId: string) {
     const r = await this.rider(userId);
     const cfg = this.engine.config;
-    const [active, offer] = await Promise.all([
+    const [active, offer, cash] = await Promise.all([
       this.prisma.deliveryTask.count({ where: { riderId: r.id, status: { in: OPEN_WITH_RIDER } } }),
       this.currentOffer(userId, r.id),
+      this.prisma.deliveryTask.aggregate({ where: { riderId: r.id, codCollected: true, OR: [{ codMode: null }, { codMode: 'CASH' }], deliveredAt: { gte: istDay(new Date()).start } }, _sum: { codToCollect: true } }),
     ]);
     const blocked = autoBlocked(r, new Date(), cfg);
+    const cashInHand = cash._sum.codToCollect ?? 0;
     return {
       online: r.isOnline,
       paused: !!r.pausedAt,
@@ -77,6 +106,8 @@ export class RiderWorkService {
       offerSeconds: cfg.offerSeconds,
       /** The app should send GPS at least this often while online. */
       gpsEverySeconds: Math.max(10, Math.floor(cfg.gpsFreshSeconds / 4)),
+      /** Cash (not UPI) collected today, paise — hand it in at the hub. Over the limit → deposit before more COD. */
+      cash: { inHandToday: cashInHand, limit: cashLimitPaise(), overLimit: cashInHand >= cashLimitPaise() },
       offer,
     };
   }
@@ -84,6 +115,12 @@ export class RiderWorkService {
   async setDuty(userId: string, online: boolean, loc?: { lat: number; lng: number }) {
     const r = await this.rider(userId);
     if (online && r.pausedAt) throw new ApiError(HttpStatus.CONFLICT, 'RIDER_PAUSED', 'Ops have paused you. Contact the hub to start again.');
+    if (online) {
+      // Attendance (POST /rider/attendance/*): no jobs during a break; with RIDER_PUNCH_IN_REQUIRED=true, none before punching in.
+      const shift = await this.prisma.riderShift.findFirst({ where: { riderId: r.id, punchOutAt: null }, select: { breaks: { where: { endedAt: null }, select: { id: true } } } });
+      if (shift?.breaks.length) throw new ApiError(HttpStatus.CONFLICT, 'ON_BREAK', 'End your break to go online');
+      if (!shift && process.env.RIDER_PUNCH_IN_REQUIRED === 'true') throw new ApiError(HttpStatus.CONFLICT, 'PUNCH_IN_REQUIRED', 'Punch in to start your shift first');
+    }
     if (!online) {
       const active = await this.prisma.deliveryTask.count({ where: { riderId: r.id, status: { in: OPEN_WITH_RIDER } } });
       if (active) throw new ApiError(HttpStatus.CONFLICT, 'DELIVERIES_IN_PROGRESS', 'Finish your deliveries before going offline');
@@ -127,6 +164,12 @@ export class RiderWorkService {
       cashToCollect: t.codToCollect,
       items: t.order?.items.reduce((n, i) => n + i.qty, 0) ?? 0,
       readyAt: t.readyAtEstimate,
+      /** Estimated earning for this delivery (paise). */
+      payoutEstimate: riderPayout(t),
+      vertical: t.order?.vertical ?? null,
+      orderValue: t.order?.grandTotal ?? null,
+      promisedAt: t.order?.promisedDeliveryAt ?? null,
+      priority: t.order?.isPriority ?? false,
     };
   }
 
@@ -192,30 +235,240 @@ export class RiderWorkService {
     return this.taskView(t);
   }
 
-  private taskView(t: Prisma.DeliveryTaskGetPayload<{ include: typeof TASK_FOR_RIDER }>) {
+  private taskView(t: TaskForRider) {
     const drop = (t.dropAddress ?? {}) as Record<string, string>;
     const atShop = TAB_STATUSES.ASSIGNED.includes(t.status);
+    const o = t.order;
+    const s = o?.store;
+    const cod = t.codToCollect > 0;
+    const check = latest(t, 'ITEMS_CHECKED');
+    const checkMeta = (check?.meta ?? {}) as { items?: { lineId: string; status: string; note?: string }[] };
+    const pack = latest(t, 'PACKAGING_CHECKED');
+    const packMeta = (pack?.meta ?? {}) as Partial<PackagingCheck> & { issues?: string[] };
+    const delay = latest(t, 'PREP_DELAY_REPORTED');
+    const food = isFood(o?.vertical);
+    const prep = prepState({ orderStatus: o?.status ?? null, readyAt: t.readyAtEstimate }, new Date());
+    const waitingMin = t.waitingStartedAt && !t.pickedUpAt ? Math.max(0, Math.floor((Date.now() - t.waitingStartedAt.getTime()) / 60_000)) : null;
     return {
       id: t.id,
       status: t.status,
       next: NEXT[t.status] ?? [],
-      orderNumber: t.order?.orderNumber ?? null,
-      pickup: { name: t.order?.store.name ?? null, address: [t.order?.store.addressLine1, t.order?.store.landmark, t.order?.store.pincode].filter(Boolean).join(', '), phone: t.pickupContactPhone || t.order?.store.phone || null, lat: t.pickupLat, lng: t.pickupLng },
+      orderNumber: o?.orderNumber ?? null,
+      /** EAT · GROCERY · PHARMACY · LOCAL_STORES · … (which agent-app module fits: GROCERY / PHARMACY → Quick Commerce). */
+      vertical: o?.vertical ?? null,
+      priority: o?.isPriority ?? false,
+      pickup: { name: s?.name ?? null, address: [s?.addressLine1, s?.landmark, s?.pincode].filter(Boolean).join(', '), phone: t.pickupContactPhone || s?.phone || null, lat: t.pickupLat, lng: t.pickupLng },
+      /** The shop, in full (Quick Commerce's QcStore). */
+      store: s ? { id: s.id, name: s.name, vertical: s.vertical, line1: s.addressLine1, line2: s.addressLine2, landmark: s.landmark, pincode: s.pincode, phone: t.pickupContactPhone || s.phone || null, lat: s.lat ?? t.pickupLat, lng: s.lng ?? t.pickupLng } : null,
       // The shop types this code (or scans the QR) to hand the order over — that's what marks it picked up.
-      handover: atShop && t.order?.handoverOtp ? { code: t.order.handoverOtp, qr: handoverQr(t.order.id, t.order.handoverOtp) } : null,
-      drop: { name: drop.contactName ?? t.order?.customer?.user.fullName ?? null, address: [drop.line1, drop.line2, drop.landmark, drop.pincode].filter(Boolean).join(', '), phone: t.dropContactPhone || null, lat: t.dropLat, lng: t.dropLng },
-      items: t.order?.items.map((i) => ({ name: i.productName, qty: i.qty })) ?? [],
-      note: t.order?.customerNote ?? null,
+      handover: atShop && o?.handoverOtp ? { code: o.handoverOtp, qr: handoverQr(o.id, o.handoverOtp) } : null,
+      drop: {
+        name: drop.contactName ?? o?.customer?.user.fullName ?? null,
+        address: [drop.line1, drop.line2, drop.landmark, drop.pincode].filter(Boolean).join(', '),
+        line1: drop.line1 ?? null,
+        /** Flat / building / floor, when the customer gave it. */
+        line2: drop.line2 ?? null,
+        landmark: drop.landmark ?? null,
+        pincode: drop.pincode ?? null,
+        phone: t.dropContactPhone || null,
+        lat: t.dropLat,
+        lng: t.dropLng,
+      },
+      /** lineId is what POST items-check takes. Prices in paise. Out-of-stock lines were removed by the shop. */
+      items: o?.items.map((i) => ({ lineId: i.id, productId: i.productId, name: i.productName, variant: i.variantName, qty: i.qty, unitPrice: i.unitPrice, lineTotal: i.lineTotal, outOfStock: i.isOutOfStock })) ?? [],
+      note: o?.customerNote ?? null,
+      orderValue: o?.grandTotal ?? null,
+      payment: { mode: o?.paymentMode ?? null, cod },
       cashToCollect: t.codToCollect,
+      /** Paise. `final` is set once delivered. */
+      payout: { estimate: riderPayout(t), final: t.riderEarning },
+      promisedAt: o?.promisedDeliveryAt ?? null,
+      etaAt: o?.currentEtaAt ?? null,
       etaToPickupMin: t.etaToPickupMin,
       tripKm: t.distanceKm,
       assignedAt: t.assignedAt,
       readyAt: t.readyAtEstimate,
+      /** What DELIVERED needs, per handover mode. */
+      proof: {
+        handoverModes: allowedHandoverModes({ cod }),
+        deliveryCodeRequired: !!o?.deliveryOtp,
+        rules: Object.fromEntries(allowedHandoverModes({ cod }).map((m) => [m, proofNeeded(m, !!o?.deliveryOtp)])),
+      },
+      itemCheck: check ? { at: check.createdAt, items: checkMeta.items ?? [], issues: (checkMeta.items ?? []).filter((i) => i.status !== 'OK').length } : null,
+      /** Kitchen / shop readiness. DELAYED = past the quoted ready time + 5 min; POST prep-delay tells the shop and the hub. */
+      prep: {
+        state: prep.state,
+        readyAt: prep.readyAt,
+        lateByMin: prep.lateByMin,
+        waitingSince: t.pickedUpAt ? null : t.waitingStartedAt,
+        waitingMin,
+        freeWaitMin: t.waitingFreeMinutes,
+        /** Paid waiting minutes, fixed at handover (₹ per minute in payRule.waitPerMin). */
+        billedWaitMin: t.waitingBilledMin,
+        delayReportedAt: delay?.createdAt ?? null,
+      },
+      /** Food (EAT) orders: the packaging check at the counter. `required` = needed before EN_ROUTE_TO_DROP. */
+      packaging: food
+        ? {
+            required: packagingRequired(),
+            checks: PACKAGING_CHECKS,
+            done: pack ? { at: pack.createdAt, sealIntact: packMeta.sealIntact, hotColdSeparated: packMeta.hotColdSeparated, inThermalBag: packMeta.inThermalBag, spillSafe: packMeta.spillSafe, issues: packMeta.issues ?? [], note: packMeta.note ?? null, photoUrl: packMeta.photoKey ? this.storage.signedReadUrl(packMeta.photoKey, 3600) : null } : null,
+          }
+        : null,
+      /** COD: how the customer may pay the rider (UPI needs the 12-digit UTR). */
+      codModes: cod ? COD_MODES : [],
+    };
+  }
+
+  // ------------------------------------------------------------------ pickup item check, delivery photo
+  /** The rider checks each item at the shop. Problems are sent to the shop's screen; the shop still hands over with the code. */
+  async itemsCheck(userId: string, taskId: string, items: { lineId: string; status: ItemCheckStatus; note?: string }[]) {
+    const r = await this.rider(userId);
+    const t = await this.prisma.deliveryTask.findFirst({ where: { id: taskId, riderId: r.id }, include: TASK_FOR_RIDER });
+    if (!t?.order) throw new ApiError(HttpStatus.NOT_FOUND, 'TASK_NOT_FOUND', 'Delivery not found');
+    if (!BEFORE_PICKUP.includes(t.status)) throw new ApiError(HttpStatus.CONFLICT, 'TASK_INVALID_TRANSITION', 'Items are checked at the shop, before pickup');
+    const lines = t.order.items.filter((i) => !i.isOutOfStock);
+    const byId = new Map(items.map((i) => [i.lineId, i]));
+    const unknown = items.find((i) => !lines.some((l) => l.id === i.lineId));
+    if (unknown) throw new ApiError(HttpStatus.BAD_REQUEST, 'ITEM_NOT_IN_ORDER', 'One of the items is not in this order');
+    const missing = lines.find((l) => !byId.has(l.id));
+    if (missing) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'ITEM_CHECK_INCOMPLETE', `Check every item (missing: ${missing.productName})`);
+    const issues = items.filter((i) => i.status !== 'OK').map((i) => ({ ...i, name: lines.find((l) => l.id === i.lineId)!.productName }));
+    await this.prisma.$transaction(async (tx) => {
+      await tx.deliveryTaskEvent.create({ data: { taskId, fromState: t.status, toState: t.status, actorType: 'RIDER', lat: r.lastLat, lng: r.lastLng, meta: { action: 'ITEMS_CHECKED', items, issues: issues.length } } });
+      if (issues.length) {
+        await this.events.publish(tx, { type: 'delivery.task_updated', data: { storeId: t.order!.store.id, orderId: t.order!.id, taskId, status: t.status, riderId: r.id, action: 'ITEM_ISSUE', issues: issues.map((i) => ({ name: i.name, status: i.status, note: i.note ?? null })) }, actor: { type: 'RIDER', userId } });
+      }
+    });
+    return this.task(userId, taskId);
+  }
+
+  /** Food orders: the packaging check at the counter (seal, hot/cold, thermal bag, spills + a photo). Problems go to the shop. */
+  async packagingCheck(userId: string, taskId: string, c: PackagingCheck) {
+    const r = await this.rider(userId);
+    const t = await this.prisma.deliveryTask.findFirst({ where: { id: taskId, riderId: r.id }, include: TASK_FOR_RIDER });
+    if (!t?.order) throw new ApiError(HttpStatus.NOT_FOUND, 'TASK_NOT_FOUND', 'Delivery not found');
+    if (!isFood(t.order.vertical)) throw new ApiError(HttpStatus.CONFLICT, 'NOT_A_FOOD_ORDER', 'The packaging check is for food orders');
+    if (![...BEFORE_PICKUP, 'PICKED_UP'].includes(t.status)) throw new ApiError(HttpStatus.CONFLICT, 'TASK_INVALID_TRANSITION', 'Packaging is checked at the counter, before you ride to the customer');
+    const why = packagingBlocker(c);
+    if (why) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, c.photoKey ? 'ISSUE_NOTE_REQUIRED' : 'PACKAGING_PHOTO_REQUIRED', why);
+    await this.ownUpload(r.id, taskId, c.photoKey);
+    const issues = packagingIssues(c);
+    const note = c.note?.trim() || undefined;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.deliveryTaskEvent.create({ data: { taskId, fromState: t.status, toState: t.status, actorType: 'RIDER', lat: r.lastLat, lng: r.lastLng, meta: { action: 'PACKAGING_CHECKED', sealIntact: c.sealIntact, hotColdSeparated: c.hotColdSeparated, inThermalBag: c.inThermalBag, spillSafe: c.spillSafe, photoKey: c.photoKey, issues, ...(note ? { note } : {}) } } });
+      if (issues.length) {
+        await this.events.publish(tx, { type: 'delivery.task_updated', data: { storeId: t.order!.store.id, orderId: t.order!.id, taskId, status: t.status, riderId: r.id, action: 'PACKAGING_ISSUE', issues: issues.map((i) => PACKAGING_CHECKS.find((k) => k.id === i)!.problem), note: note ?? null }, actor: { type: 'RIDER', userId } });
+      }
+    });
+    return this.task(userId, taskId);
+  }
+
+  /** Food is past its ready time (+5 min): tell the shop and the hub. Waiting beyond the free minutes is paid. */
+  async prepDelay(userId: string, taskId: string, note?: string) {
+    const r = await this.rider(userId);
+    const t = await this.prisma.deliveryTask.findFirst({ where: { id: taskId, riderId: r.id }, include: TASK_FOR_RIDER });
+    if (!t?.order) throw new ApiError(HttpStatus.NOT_FOUND, 'TASK_NOT_FOUND', 'Delivery not found');
+    if (!['ARRIVED_AT_PICKUP', 'WAITING_AT_PICKUP'].includes(t.status)) throw new ApiError(HttpStatus.CONFLICT, 'NOT_AT_PICKUP', 'Tap “Arrived” at the shop first');
+    const now = new Date();
+    const prep = prepState({ orderStatus: t.order.status, readyAt: t.readyAtEstimate }, now);
+    const why = prepDelayBlocker(prep, latest(t, 'PREP_DELAY_REPORTED')?.createdAt ?? null, now);
+    if (why) throw new ApiError(HttpStatus.CONFLICT, 'PREP_NOT_LATE', why);
+    const text = note?.trim() || undefined;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.deliveryTaskEvent.create({ data: { taskId, fromState: t.status, toState: t.status, actorType: 'RIDER', lat: r.lastLat, lng: r.lastLng, meta: { action: 'PREP_DELAY_REPORTED', lateByMin: prep.lateByMin, ...(text ? { note: text } : {}) } } });
+      await this.events.publish(tx, { type: 'delivery.task_updated', data: { storeId: t.order!.store.id, orderId: t.order!.id, taskId, status: t.status, riderId: r.id, action: 'PREP_DELAYED', lateByMin: prep.lateByMin, note: text ?? null }, actor: { type: 'RIDER', userId } });
+    });
+    return this.task(userId, taskId);
+  }
+
+  /** A photo key this rider uploaded for this task (proof/presign), and the bytes are there. */
+  private async ownUpload(riderId: string, taskId: string, key: string) {
+    if (!key.startsWith(`riders/${riderId}/proof/${taskId}/`) || key.includes('..')) throw new ApiError(HttpStatus.BAD_REQUEST, 'FILE_KEY_INVALID', 'This photo was not uploaded for this delivery');
+    if (!(await this.storage.hashOf(key))) throw new ApiError(HttpStatus.BAD_REQUEST, 'FILE_NOT_UPLOADED', 'Upload the photo first');
+  }
+
+  /** Upload link for the delivery photo (contactless / safe drop) and the food packaging photo. PUT the bytes, then send the key. */
+  async presignProof(userId: string, taskId: string, contentType: string, size: number) {
+    const r = await this.rider(userId);
+    const t = await this.prisma.deliveryTask.findFirst({ where: { id: taskId, riderId: r.id }, select: { status: true } });
+    if (!t) throw new ApiError(HttpStatus.NOT_FOUND, 'TASK_NOT_FOUND', 'Delivery not found');
+    if (DONE.includes(t.status)) throw new ApiError(HttpStatus.CONFLICT, 'TASK_CLOSED', 'This delivery is already closed');
+    return this.storage.presignUpload(`riders/${r.id}/proof/${taskId}`, contentType, size);
+  }
+
+  // ------------------------------------------------------------------ history & earnings
+  /** Deliveries finished on `date` (IST, default today), newest first. */
+  async history(userId: string, date?: string) {
+    const r = await this.rider(userId);
+    const day = istDay(date ? new Date(`${date}T12:00:00+05:30`) : new Date());
+    const rows = await this.prisma.deliveryTask.findMany({
+      where: { riderId: r.id, status: { in: DONE }, updatedAt: { gte: day.start, lt: day.end } },
+      include: { order: { select: { orderNumber: true, vertical: true, store: { select: { name: true } } } } },
+      orderBy: { updatedAt: 'desc' },
+      take: 200,
+    });
+    return {
+      date: istDate(day.start),
+      items: rows.map((t) => ({
+        id: t.id,
+        orderNumber: t.order?.orderNumber ?? null,
+        status: t.status,
+        vertical: t.order?.vertical ?? null,
+        shop: t.order?.store.name ?? null,
+        dropArea: [(t.dropAddress as Record<string, string> | null)?.landmark, (t.dropAddress as Record<string, string> | null)?.pincode].filter(Boolean).join(', ') || null,
+        tripKm: t.distanceKm,
+        deliveredAt: t.deliveredAt,
+        failedReason: t.failedReason,
+        earned: t.riderEarning ?? 0,
+        cashCollected: t.codCollected ? t.codToCollect : 0,
+        /** CASH | UPI (null = not a COD order). */
+        codMode: t.codCollected ? t.codMode ?? 'CASH' : null,
+        proofType: t.proofType,
+      })),
+    };
+  }
+
+  /** Earnings between from and to (default: the last 7 India days including today), per day, plus cash to hand in. */
+  async earnings(userId: string, q: { from?: Date; to?: Date }) {
+    const r = await this.rider(userId);
+    const today = istDay(new Date());
+    const from = q.from ?? new Date(today.start.getTime() - 6 * 86_400_000);
+    const to = q.to ?? today.end;
+    const rows = await this.prisma.deliveryTask.findMany({
+      where: { riderId: r.id, status: { in: ['DELIVERED', 'FAILED'] }, updatedAt: { gte: from, lt: to } },
+      select: { status: true, riderEarning: true, codCollected: true, codToCollect: true, codMode: true, deliveredAt: true, updatedAt: true },
+    });
+    const empty = (date: string) => ({ date, deliveries: 0, failed: 0, earned: 0, cashCollected: 0, upiCollected: 0 });
+    const days = new Map<string, ReturnType<typeof empty>>();
+    for (let d = istDay(from).start.getTime(); d < to.getTime(); d += 86_400_000) days.set(istDate(new Date(d)), empty(istDate(new Date(d))));
+    for (const t of rows) {
+      const key = istDate(t.deliveredAt ?? t.updatedAt);
+      const day = days.get(key) ?? empty(key);
+      if (t.status === 'DELIVERED') day.deliveries++;
+      else day.failed++;
+      day.earned += t.riderEarning ?? 0;
+      if (t.codCollected) {
+        if (t.codMode === 'UPI') day.upiCollected += t.codToCollect;
+        else day.cashCollected += t.codToCollect;
+      }
+      days.set(key, day);
+    }
+    const list = [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
+    const total = list.reduce((a, d) => ({ deliveries: a.deliveries + d.deliveries, failed: a.failed + d.failed, earned: a.earned + d.earned, cashCollected: a.cashCollected + d.cashCollected, upiCollected: a.upiCollected + d.upiCollected }), { deliveries: 0, failed: 0, earned: 0, cashCollected: 0, upiCollected: 0 });
+    return {
+      from,
+      to,
+      /** Paise. Payouts are made by Delivez finance; this is what the deliveries earned. cashCollected = cash to hand in; upiCollected went straight to Delivez. */
+      total,
+      today: days.get(istDate(today.start)) ?? empty(istDate(today.start)),
+      days: list,
+      payRule: payConfig(),
     };
   }
 
   /** A delivery step from the rider app. DELIVERED needs the customer's delivery code (and cash, for COD). */
-  async step(userId: string, taskId: string, b: { status: RiderStep; otp?: string; cashCollected?: boolean; code?: CancelCode; reason?: string; lat?: number; lng?: number }) {
+  async step(userId: string, taskId: string, b: { status: RiderStep; otp?: string; cashCollected?: boolean; code?: CancelCode; reason?: string; lat?: number; lng?: number; handoverMode?: HandoverMode; proofPhotoKey?: string; safeDropPlace?: string; codMode?: CodMode; codReference?: string; customerStatus?: CustomerStatus }) {
     const r = await this.rider(userId);
     const t = await this.prisma.deliveryTask.findFirst({ where: { id: taskId, riderId: r.id }, include: TASK_FOR_RIDER });
     if (!t?.order) throw new ApiError(HttpStatus.NOT_FOUND, 'TASK_NOT_FOUND', 'Delivery not found');
@@ -230,16 +483,47 @@ export class RiderWorkService {
       if (b.status === 'ARRIVED_AT_PICKUP' && distanceKm(lat, lng, t.pickupLat, t.pickupLng) > fence) throw new ApiError(HttpStatus.CONFLICT, 'NOT_AT_PICKUP', `You're ${distanceKm(lat, lng, t.pickupLat, t.pickupLng)} km from the shop — get closer first`);
       if ((b.status === 'ARRIVED_AT_DROP' || b.status === 'DELIVERED') && (t.dropLat || t.dropLng) && distanceKm(lat, lng, t.dropLat, t.dropLng) > fence) throw new ApiError(HttpStatus.CONFLICT, 'NOT_AT_DROP', `You're ${distanceKm(lat, lng, t.dropLat, t.dropLng)} km from the customer — get closer first`);
     }
+    if (b.status === 'EN_ROUTE_TO_DROP' && packagingRequired() && isFood(t.order.vertical) && !latest(t, 'PACKAGING_CHECKED')) {
+      throw new ApiError(HttpStatus.CONFLICT, 'PACKAGING_CHECK_REQUIRED', 'Check the packaging and take a photo before you leave the counter');
+    }
+    const mode: HandoverMode = b.handoverMode ?? 'IN_PERSON';
+    const codMode: CodMode = b.codMode ?? 'CASH';
+    let proofType: string | null = null;
     if (b.status === 'DELIVERED') {
-      if (t.order.deliveryOtp) {
-        await this.orders.guardAttempts(t.order.id, 'delivery');
-        if (!safeEqual(b.otp ?? '', t.order.deliveryOtp)) throw await this.orders.wrongCode(t.order.id, 'delivery', 'OTP_INCORRECT', 'Wrong delivery code — ask the customer to check their app');
+      const cod = t.codToCollect > 0;
+      if (!allowedHandoverModes({ cod }).includes(mode)) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'HANDOVER_MODE_NOT_ALLOWED', 'Cash orders must be handed to the customer in person');
+      const need = proofNeeded(mode, !!t.order.deliveryOtp);
+      if (need.place && (b.safeDropPlace?.trim().length ?? 0) < 3) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'SAFE_DROP_PLACE_REQUIRED', 'Say where you left the order (e.g. "with the security guard")');
+      if (need.photo) {
+        if (!b.proofPhotoKey) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'PROOF_PHOTO_REQUIRED', 'Take a photo of the order at the door');
+        await this.ownUpload(r.id, taskId, b.proofPhotoKey);
       }
-      if (t.codToCollect > 0 && b.cashCollected !== true) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'CASH_NOT_CONFIRMED', `Collect ₹${(t.codToCollect / 100).toFixed(0)} cash and confirm`);
+      if (cod) {
+        const bad = codBlocker(codMode, b.codReference);
+        if (bad) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'UPI_REFERENCE_INVALID', bad);
+      }
+      if (need.otp) {
+        await this.orders.guardAttempts(t.order.id, 'delivery');
+        if (!safeEqual(b.otp ?? '', t.order.deliveryOtp!)) throw await this.orders.wrongCode(t.order.id, 'delivery', 'OTP_INCORRECT', 'Wrong delivery code — ask the customer to check their app');
+      }
+      if (cod && b.cashCollected !== true) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'CASH_NOT_CONFIRMED', `Collect ₹${(t.codToCollect / 100).toFixed(0)} ${codMode === 'UPI' ? 'by UPI' : 'cash'} and confirm`);
+      proofType = [need.otp ? 'OTP' : null, need.photo ? 'PHOTO' : null].filter(Boolean).join('+') || null;
     }
     if (b.status === 'FAILED' && !b.code) throw new ApiError(HttpStatus.BAD_REQUEST, 'REASON_REQUIRED', 'Choose why the delivery failed');
-    await this.dispatch.step(taskId, b.status, b.reason, { kind: 'RIDER', userId }, [], b.code);
-    if (b.status === 'DELIVERED') await this.prisma.deliveryTask.update({ where: { id: taskId }, data: { proofType: t.order.deliveryOtp ? 'OTP' : null, ...(t.codToCollect > 0 ? { codCollected: true } : {}) } });
+    const customer = b.status === 'FAILED' && b.customerStatus ? `Customer ${CUSTOMER_STATUS_TEXT[b.customerStatus]}` : null;
+    const note = b.status === 'DELIVERED' && mode !== 'IN_PERSON' ? `${mode === 'SAFE_DROP' ? 'Safe drop' : 'Contactless'}${b.safeDropPlace ? `: ${b.safeDropPlace.trim()}` : ''}` : [customer, b.reason?.trim()].filter(Boolean).join(' — ') || undefined;
+    await this.dispatch.step(taskId, b.status, note, { kind: 'RIDER', userId }, [], b.code);
+    if (b.status === 'DELIVERED') {
+      await this.prisma.deliveryTask.update({
+        where: { id: taskId },
+        data: {
+          proofType: proofType ? `${mode}:${proofType}` : mode === 'IN_PERSON' ? null : mode,
+          ...(b.proofPhotoKey && mode !== 'IN_PERSON' ? { proofUrl: b.proofPhotoKey } : {}),
+          ...(t.codToCollect > 0 ? { codCollected: true, codMode, codReference: codMode === 'UPI' ? b.codReference!.trim() : null } : {}),
+          ...(t.riderEarning == null ? { riderEarning: riderPayout(t) } : {}),
+        },
+      });
+    }
     if (b.status === 'DELIVERED' || b.status === 'FAILED') return { id: taskId, status: b.status, done: true };
     return this.task(userId, taskId);
   }

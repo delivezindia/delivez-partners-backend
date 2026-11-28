@@ -10,7 +10,8 @@ import { optionalDocuments, requiredDocuments } from '../onboarding/flows';
 import { OnboardingService } from '../onboarding/onboarding.service';
 import { docLabel } from '../onboarding/readiness';
 import { readingView } from '../onboarding/doc-reading';
-import type { AdminContext } from './admin.guard';
+import { permissionsOf, type AdminContext } from './admin.guard';
+import { describeScope, storeFilter } from './geo-scope';
 import { assertCityScope, StoreLifecycleService } from './store-lifecycle.service';
 
 const PIPELINE_STATUSES: StoreStatus[] = ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'LIMITED', 'LIVE', 'PAUSED', 'SUSPENDED', 'REJECTED', 'CLOSED'];
@@ -31,7 +32,16 @@ export class AdminService {
       this.prisma.user.findUniqueOrThrow({ where: { id: admin.userId }, select: { id: true, phone: true, fullName: true } }),
       this.prisma.city.findMany({ where: admin.cityIds.length ? { id: { in: admin.cityIds } } : {}, select: { id: true, name: true } }),
     ]);
-    return { user, role: admin.role, cities, allCities: admin.cityIds.length === 0 };
+    return {
+      user,
+      role: admin.role,
+      cities,
+      allCities: admin.cityIds.length === 0,
+      /** Area of work: which part of the map this admin covers, in words ("South zone", "Indiranagar (Bengaluru)"). */
+      scope: { level: admin.scopeLevel, ids: admin.scopeIds, label: await describeScope(this.prisma, admin.scopeLevel, admin.scopeIds) },
+      /** What this admin may do (the console shows only these actions). */
+      permissions: permissionsOf(admin.role),
+    };
   }
 
   // -------------------------------------------------------------------
@@ -121,7 +131,7 @@ export class AdminService {
       },
     });
     if (!store) throw new ApiError(HttpStatus.NOT_FOUND, 'STORE_NOT_FOUND', 'Store not found');
-    assertCityScope(admin, store.cityId);
+    assertCityScope(admin, store);
 
     const view = store.onboarding ? await this.onboarding.view(storeId) : null;
     const [liveProblems, limitedProblems, consents] = await Promise.all([
@@ -221,9 +231,9 @@ export class AdminService {
     admin: AdminContext,
     ctx: { ip?: string; correlationId?: string },
   ) {
-    const doc = await this.prisma.partnerDocument.findUnique({ where: { id: documentId }, include: { store: { select: { id: true, cityId: true, status: true } } } });
+    const doc = await this.prisma.partnerDocument.findUnique({ where: { id: documentId }, include: { store: { select: { id: true, cityId: true, zoneId: true, pincode: true, status: true } } } });
     if (!doc) throw new ApiError(HttpStatus.NOT_FOUND, 'DOCUMENT_NOT_FOUND', 'Document not found');
-    assertCityScope(admin, doc.store?.cityId ?? null);
+    assertCityScope(admin, doc.store);
     if (!['PENDING', 'UNDER_REVIEW', 'VERIFIED'].includes(doc.status) || (decision.action === 'VERIFY' && doc.status === 'VERIFIED')) {
       throw new ApiError(HttpStatus.CONFLICT, 'DOCUMENT_ALREADY_REVIEWED', `This document is already ${doc.status.toLowerCase()}`);
     }
@@ -488,9 +498,9 @@ export class AdminService {
 
   /** A message from Delivez to the store (plan §7 SEND_WARNING). Shown live and on the partner dashboard for 30 days. */
   async sendNotice(storeId: string, message: string, admin: AdminContext, ctx: { ip?: string; correlationId?: string }) {
-    const store = await this.prisma.store.findUnique({ where: { id: storeId }, select: { id: true, cityId: true } });
+    const store = await this.prisma.store.findUnique({ where: { id: storeId }, select: { id: true, cityId: true, zoneId: true, pincode: true } });
     if (!store) throw new ApiError(HttpStatus.NOT_FOUND, 'STORE_NOT_FOUND', 'Store not found');
-    assertCityScope(admin, store.cityId);
+    assertCityScope(admin, store);
     const action = await this.prisma.$transaction(async (tx) => {
       const a = await tx.adminAction.create({ data: { adminId: admin.adminId, storeId, type: 'SEND_WARNING', reason: message } });
       await this.audit.log({ actorUserId: admin.userId, actorType: 'ADMIN', entity: 'Store', entityId: storeId, action: 'CREATE', after: { notice: message }, ip: ctx.ip }, tx);
@@ -507,9 +517,9 @@ export class AdminService {
 
   /** Turn a partner member's access on or off (affects every store of that partner account). */
   async setMemberActive(storeId: string, memberId: string, isActive: boolean, reason: string | undefined, admin: AdminContext, ctx: { ip?: string; correlationId?: string }) {
-    const store = await this.prisma.store.findUnique({ where: { id: storeId }, select: { cityId: true, partnerAccountId: true } });
+    const store = await this.prisma.store.findUnique({ where: { id: storeId }, select: { cityId: true, zoneId: true, pincode: true, partnerAccountId: true } });
     if (!store) throw new ApiError(HttpStatus.NOT_FOUND, 'STORE_NOT_FOUND', 'Store not found');
-    assertCityScope(admin, store.cityId);
+    assertCityScope(admin, store);
     const member = await this.prisma.partnerMember.findFirst({ where: { id: memberId, partnerAccountId: store.partnerAccountId } });
     if (!member) throw new ApiError(HttpStatus.NOT_FOUND, 'MEMBER_NOT_FOUND', 'This person is not part of this partner');
     if (member.isActive === isActive) return { memberId, isActive };
@@ -535,9 +545,9 @@ export class AdminService {
   }
 }
 
-/** Stores an admin may see: all, or only those in their cities. */
+/** Stores an admin may see: all, or only those inside their area of work. */
 function storeScope(admin: AdminContext): Prisma.StoreWhereInput {
-  return admin.cityIds.length ? { cityId: { in: admin.cityIds } } : {};
+  return storeFilter(admin);
 }
 
 

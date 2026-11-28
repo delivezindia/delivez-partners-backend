@@ -5,6 +5,7 @@ import { EventBus } from '../../events/event-bus.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { checkTransition, type ActorKind, type OrderAction } from './order-state';
 import { RETURN_WINDOW_MINUTES, returnsAllowed } from './returns-rules';
+import { billedWaitMinutes } from './rider-pay';
 import { CANCEL_TEXT, cancellationOutcome, refundLeft, stageOf, type CancelCode } from './sla';
 
 export interface OrderActor {
@@ -130,7 +131,7 @@ export class OrderStateService {
         case 'HANDOVER':
           data.pickedUpAt = now;
           await this.sell(tx, order, actor);
-          if (order.deliveryTask) await this.setTask(tx, order.deliveryTask, 'PICKED_UP', { pickedUpAt: now, handoverVerifiedBy: opts.verifiedBy ?? 'MANUAL' }, actor.kind);
+          if (order.deliveryTask) await this.setTask(tx, order.deliveryTask, 'PICKED_UP', { pickedUpAt: now, handoverVerifiedBy: opts.verifiedBy ?? 'MANUAL', waitingBilledMin: billedWaitMinutes(order.deliveryTask, now) }, actor.kind);
           eventData.verifiedBy = opts.verifiedBy ?? 'MANUAL';
           break;
         case 'PICKUP_COMPLETE':

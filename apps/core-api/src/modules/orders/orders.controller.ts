@@ -274,9 +274,9 @@ export class AdminOrdersController {
   @Post('orders/:id/returns')
   @AdminRoles(...ROLES.OPERATE_STORES)
   async doorReturn(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(returnSchema)) b: z.infer<typeof returnSchema>, @CurrentAdmin() a: AdminContext, @Req() r: ApiRequest) {
-    await this.dispatch.adminDetail(id, a.cityIds); // city scope
+    await this.dispatch.adminDetail(id, a); // city scope
     await this.returns.create(id, b.items, b.note, adminActor(a, r));
-    return this.dispatch.adminDetail(id, a.cityIds);
+    return this.dispatch.adminDetail(id, a);
   }
 
   /** "Customer is happy" — the rider leaves. */
@@ -284,39 +284,39 @@ export class AdminOrdersController {
   @HttpCode(200)
   @AdminRoles(...ROLES.OPERATE_STORES)
   async closeWindow(@Param('id', ParseUUIDPipe) id: string, @CurrentAdmin() a: AdminContext, @Req() r: ApiRequest) {
-    await this.dispatch.adminDetail(id, a.cityIds);
+    await this.dispatch.adminDetail(id, a);
     await this.returns.close(id, adminActor(a, r));
-    return this.dispatch.adminDetail(id, a.cityIds);
+    return this.dispatch.adminDetail(id, a);
   }
 
   @Get('orders')
   list(@ZodQuery(adminListQuery) q: z.infer<typeof adminListQuery>, @CurrentAdmin() a: AdminContext) {
-    return this.dispatch.adminList(q, a.cityIds);
+    return this.dispatch.adminList(q, a);
   }
 
   @Get('orders/:id')
   detail(@Param('id', ParseUUIDPipe) id: string, @CurrentAdmin() a: AdminContext) {
-    return this.dispatch.adminDetail(id, a.cityIds);
+    return this.dispatch.adminDetail(id, a);
   }
 
   @Post('orders/:id/cancel')
   @HttpCode(200)
   @AdminRoles(...ORDER_OPS)
   cancel(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(adminCancelSchema)) b: z.infer<typeof adminCancelSchema>, @CurrentAdmin() a: AdminContext, @Req() r: ApiRequest) {
-    return this.dispatch.cancel(id, b.code, b.note, adminActor(a, r), a.cityIds);
+    return this.dispatch.cancel(id, b.code, b.note, adminActor(a, r), a);
   }
 
   @Post('tasks/:id/assign')
   @HttpCode(200)
   @AdminRoles(...ROLES.OPERATE_STORES)
   assign(@Param('id', ParseUUIDPipe) id: string, @CurrentAdmin() a: AdminContext, @Req() r: ApiRequest) {
-    return this.dispatch.assign(id, adminActor(a, r), a.cityIds);
+    return this.dispatch.assign(id, adminActor(a, r), a);
   }
 
   @Post('tasks/:id/status')
   @HttpCode(200)
   @AdminRoles(...ROLES.OPERATE_STORES)
   step(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(taskStepSchema)) b: z.infer<typeof taskStepSchema>, @CurrentAdmin() a: AdminContext, @Req() r: ApiRequest) {
-    return this.dispatch.step(id, b.status, b.reason, adminActor(a, r), a.cityIds, b.code);
+    return this.dispatch.step(id, b.status, b.reason, adminActor(a, r), a, b.code);
   }
 }
