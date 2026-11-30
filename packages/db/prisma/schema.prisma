@@ -1599,6 +1599,8 @@ model DeliveryTask {
 
   events DeliveryTaskEvent[]
   offers DeliveryOffer[]
+  /// Delivez One jobs (source ONE): the booking behind this delivery.
+  oneJob OneJob?
 
   @@index([status, riderId])
   @@index([source, externalRef])
@@ -2655,4 +2657,61 @@ model LabPayment {
   @@index([status, createdAt])
   @@index([userId, createdAt])
   @@map("lab_payments")
+}
+
+/// Delivez One service the rider app runs as its own module.
+enum OneService {
+  COURIER // Personal Courier ("Send It")
+  FORGOT_SOMETHING // Forget Something ("Fetch It")
+  RETURN_PICKUP // Return Pickup ("Return It")
+}
+
+/// A Delivez One booking handed to the rider fleet (POST /v1/integrations/one/jobs). One delivery task each.
+model OneJob {
+  id            String        @id @default(uuid())
+  service       OneService
+  /// The booking id in the Delivez One backend.
+  bookingId     String
+  bookingNumber String
+  taskId        String        @unique
+  task          DeliveryTask  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  customerName  String?
+  pickupName    String
+  pickupPhone   String
+  dropName      String
+  dropPhone     String
+  /// The person handing over reads this out to the rider (Delivez One shows it to them).
+  pickupCode    String
+  /// The receiver reads this out at the drop.
+  deliveryCode  String
+  /// What is carried: parcels (courier), items (forget something), return item + reference (return pickup), gift info.
+  details       Json
+  instructions  String?
+  pickedUpAt    DateTime?
+  cancelledAt   DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  callbacks     OneCallback[]
+
+  @@unique([service, bookingId])
+  @@map("one_jobs")
+}
+
+/// Status updates sent back to Delivez One (retried until it answers 2xx).
+model OneCallback {
+  id        String    @id @default(uuid())
+  jobId     String
+  job       OneJob    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  event     String
+  payload   Json
+  /// PENDING · SENT · GAVE_UP
+  status    String    @default("PENDING")
+  attempts  Int       @default(0)
+  nextAt    DateTime  @default(now())
+  lastError String?
+  sentAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([status, nextAt])
+  @@map("one_callbacks")
 }

@@ -21,11 +21,13 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { CouponsModule } from '../coupons/coupons.module';
 import { OpsAlertsController } from './ops-alerts.controller';
 import { OpsAlertsService } from './ops-alerts.service';
+import { OneIntegrationController } from './one-integration.controller';
+import { OneJobsService } from './one-jobs.service';
 
 @Module({
   imports: [PartnersModule, FilesModule, NotificationsModule, CouponsModule],
-  controllers: [PartnerOrdersController, DevOrdersController, AdminOrdersController, OrderReportsController, OpsAlertsController, DriverAssignmentController, RiderWorkController, DevDispatchController],
-  providers: [OrderStateService, OrdersService, DispatchService, DriverAssignmentService, SimulatorService, SubstitutionsService, ReturnsService, OpsAlertsService, OrderJobsScheduler, OrderReportsService, DispatchEngineService, RiderWorkService, AdminGuard],
+  controllers: [PartnerOrdersController, DevOrdersController, AdminOrdersController, OrderReportsController, OpsAlertsController, DriverAssignmentController, RiderWorkController, DevDispatchController, OneIntegrationController],
+  providers: [OrderStateService, OrdersService, DispatchService, DriverAssignmentService, SimulatorService, SubstitutionsService, ReturnsService, OpsAlertsService, OrderJobsScheduler, OrderReportsService, DispatchEngineService, RiderWorkService, OneJobsService, AdminGuard],
   exports: [OrderStateService, OrdersService, OrderReportsService, SimulatorService, SubstitutionsService, ReturnsService],
 })
 export class OrdersModule {}

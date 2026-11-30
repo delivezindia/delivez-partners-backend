@@ -47,6 +47,7 @@ export const TIERS = [
       svc('PHARMACY', 'Pharmacy', 'quickCommerce'),
       svc('FOOD_DELIVERY', 'Food Delivery', 'food'),
       svc('GROCERY_DELIVERY', 'Grocery Delivery', 'quickCommerce'),
+      svc('LOCAL_BAZAAR', 'Local Bazaar (local shops & markets)', 'localBazaar'),
     ],
   },
   {

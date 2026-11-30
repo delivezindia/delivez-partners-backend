@@ -6,7 +6,8 @@ import { EventBus } from '../../events/event-bus.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AdminContext } from '../admin/admin.guard';
 import { storeFilter } from '../admin/geo-scope';
-import { acceptRate, autoBlocked, autoGaveUp, dispatchConfig } from './dispatch-rules';
+import { acceptRate, autoBlocked, autoGaveUp, dispatchConfig, moduleBlocked } from './dispatch-rules';
+import { OneJobsService } from './one-jobs.service';
 import { actionBlocked, distanceKm, etaMinutes, OPEN_WITH_RIDER, riderBlocked, TAB_STATUSES, type AssignmentTab } from './driver-assignment';
 import { maskPhone } from './orders.service';
 
@@ -16,6 +17,8 @@ const TASK_INCLUDE = {
   // Auto-dispatch: the live offer (if any) and the most recent answers.
   offers: { orderBy: { offeredAt: 'desc' }, take: 6, select: { id: true, status: true, round: true, offeredAt: true, expiresAt: true, reason: true, distanceKm: true, etaToPickupMin: true, rider: { select: { id: true, riderCode: true, user: { select: { fullName: true } } } } } },
   _count: { select: { offers: true } },
+  // Delivez One jobs (no shop order): the booking.
+  oneJob: { select: { service: true, bookingNumber: true, pickupName: true, dropName: true, cancelledAt: true } },
 } satisfies Prisma.DeliveryTaskInclude;
 /** Waiting deliveries by when they started waiting (a removed driver restarts the wait). */
 const LONGEST_WAITING_FIRST: Prisma.DeliveryTaskOrderByWithRelationInput[] = [{ searchStartedAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'asc' }];
@@ -37,11 +40,15 @@ export class DriverAssignmentService {
     private readonly prisma: PrismaService,
     private readonly events: EventBus,
     private readonly audit: AuditService,
+    private readonly one: OneJobsService,
   ) {}
 
-  /** Scoped admins only see deliveries of stores in these cities, narrowed to their areas / PIN codes (empty = everywhere). */
+  /**
+   * Scoped admins only see deliveries of stores in these cities, narrowed to their areas / PIN codes (empty = everywhere).
+   * Delivez One jobs have no shop or city: only all-of-India admins see them.
+   */
   private scope(cityIds: string[], admin: AdminContext): Prisma.DeliveryTaskWhereInput {
-    return { source: 'LOCAL', ...(cityIds.length ? { order: { store: storeFilter({ cityIds, areaIds: admin.areaIds, pincodes: admin.pincodes }) } } : {}) };
+    return cityIds.length ? { source: 'LOCAL', order: { store: storeFilter({ cityIds, areaIds: admin.areaIds, pincodes: admin.pincodes }) } } : {};
   }
 
   /** Riders of these cities (empty = every rider). City-scoped admins don't see riders with no city. */
@@ -82,6 +89,9 @@ export class DriverAssignmentService {
       order: t.order
         ? { id: t.order.id, orderNumber: t.order.orderNumber, status: t.order.status, vertical: t.order.vertical, paymentMode: t.order.paymentMode, grandTotal: t.order.grandTotal, isTestOrder: t.order.isTestOrder, placedAt: t.order.placedAt }
         : null,
+      source: t.source,
+      /** Delivez One jobs: the booking (Courier · Forget Something · Return Pickup). */
+      one: t.oneJob ? { service: t.oneJob.service, bookingNumber: t.oneJob.bookingNumber, pickupName: t.oneJob.pickupName, dropName: t.oneJob.dropName, cancelled: !!t.oneJob.cancelledAt } : null,
       store: t.order ? { id: t.order.store.id, name: t.order.store.name, phone: t.order.store.phone, city: t.order.store.city?.name ?? null } : null,
       pickup: { address: text(pickup, ['line1', 'landmark', 'pincode']), lat: t.pickupLat, lng: t.pickupLng },
       drop: { address: text(drop, ['line1', 'line2', 'landmark', 'pincode']), lat: t.dropLat, lng: t.dropLng, contactPhone: t.dropContactPhone ? maskPhone(t.dropContactPhone) : null },
@@ -117,9 +127,9 @@ export class DriverAssignmentService {
   }
 
   /** Counts for the tiles at the top of the screen. */
-  async summary(admin: AdminContext, cityId?: string) {
+  async summary(admin: AdminContext, cityId?: string, source?: 'LOCAL' | 'ONE') {
     const cityIds = this.citiesFor(admin, cityId);
-    const scope = this.scope(cityIds, admin);
+    const scope: Prisma.DeliveryTaskWhereInput = { AND: [this.scope(cityIds, admin), source ? { source } : {}] };
     const today = new Date(Date.now() - ((Date.now() + 5.5 * 3600_000) % 86_400_000)); // midnight IST
     const riderWhere: Prisma.RiderWhereInput = { status: { in: ['ACTIVE', 'OFFLINE'] }, suspendedAt: null, ...this.riderCities(cityIds) };
     const cfg = dispatchConfig();
@@ -161,16 +171,18 @@ export class DriverAssignmentService {
     };
   }
 
-  async list(admin: AdminContext, q: { tab: AssignmentTab; search?: string; cityId?: string; page: number; pageSize: number }) {
+  async list(admin: AdminContext, q: { tab: AssignmentTab; search?: string; cityId?: string; source?: 'LOCAL' | 'ONE'; page: number; pageSize: number }) {
     const s = q.search?.trim();
     const where: Prisma.DeliveryTaskWhereInput = {
       AND: [
         this.scope(this.citiesFor(admin, q.cityId), admin),
+        q.source ? { source: q.source } : {},
         q.tab === 'ALL' ? {} : { status: { in: TAB_STATUSES[q.tab] } },
         s
           ? {
               OR: [
                 { order: { orderNumber: { contains: s.toUpperCase() } } },
+                { oneJob: { bookingNumber: { contains: s, mode: 'insensitive' } } },
                 { order: { store: { name: { contains: s, mode: 'insensitive' } } } },
                 { rider: { riderCode: { contains: s, mode: 'insensitive' } } },
                 { rider: { user: { fullName: { contains: s, mode: 'insensitive' } } } },
@@ -250,7 +262,9 @@ export class DriverAssignmentService {
     const items = riders.map((r) => {
       const km = task && r.lastLat != null && r.lastLng != null && (task.pickupLat || task.pickupLng) ? distanceKm(r.lastLat, r.lastLng, task.pickupLat, task.pickupLng) : null;
       const full = r.tasks.length >= cfg.maxActive && !(task && task.riderId === r.id) ? `Carrying ${r.tasks.length} — the most allowed is ${cfg.maxActive}` : null;
-      const blocked = riderBlocked(r) ?? full;
+      // Delivez One jobs only to riders of that module (their app shows only that module's jobs).
+      const wrongModule = task?.oneJob ? moduleBlocked(r.assignedModule, { oneService: task.oneJob.service }) : null;
+      const blocked = riderBlocked(r) ?? full ?? wrongModule;
       return {
         id: r.id,
         code: r.riderCode,
@@ -273,6 +287,9 @@ export class DriverAssignmentService {
         tasks: r.tasks.map((t) => ({ id: t.id, status: t.status, orderNumber: t.order?.orderNumber ?? null, store: t.order?.store.name ?? null })),
         distanceToPickupKm: km,
         etaToPickupMin: km == null ? null : etaMinutes(km),
+        module: r.assignedModule,
+        /** The job is of another module than this driver's (shop orders: a warning only). */
+        moduleMismatch: task ? moduleBlocked(r.assignedModule, { vertical: task.order?.vertical ?? null, oneService: task.oneJob?.service ?? null }) : null,
         isCurrent: !!task && task.riderId === r.id,
         canAssign: !blocked && !(task && task.riderId === r.id),
         blockedReason: blocked,
@@ -309,6 +326,9 @@ export class DriverAssignmentService {
       if (admin.cityIds.length && (!rider.cityId || !admin.cityIds.includes(rider.cityId))) throw new ApiError(HttpStatus.NOT_FOUND, 'DRIVER_NOT_FOUND', 'Driver not found');
       const taskCity = task.order?.store.city?.id;
       if (taskCity && rider.cityId && rider.cityId !== taskCity) throw new ApiError(HttpStatus.CONFLICT, 'DRIVER_OTHER_CITY', 'This driver works in another city');
+      if (task.oneJob?.cancelledAt) throw new ApiError(HttpStatus.CONFLICT, 'BOOKING_CANCELLED', 'The customer cancelled this Delivez One booking');
+      const wrong = task.oneJob ? moduleBlocked(rider.assignedModule, { oneService: task.oneJob.service }) : null;
+      if (wrong) throw new ApiError(HttpStatus.CONFLICT, 'DRIVER_WRONG_MODULE', wrong);
       const why = riderBlocked(rider);
       if (why) throw new ApiError(HttpStatus.CONFLICT, 'DRIVER_NOT_AVAILABLE', why);
       if (task.riderId === rider.id) throw new ApiError(HttpStatus.CONFLICT, 'DRIVER_ALREADY_ASSIGNED', 'This driver already has this delivery');
@@ -363,11 +383,12 @@ export class DriverAssignmentService {
       );
       await this.events.publish(tx, {
         type: 'delivery.task_updated',
-        data: { storeId: task.order?.store.id, orderId: task.orderId, taskId: task.id, status: to, riderId: rider?.id ?? null, action },
+        data: { storeId: task.order?.store.id, orderId: task.orderId, taskId: task.id, status: to, riderId: rider?.id ?? null, previousRiderId: task.riderId, action },
         actor: { type: 'ADMIN', userId: admin.userId, role: admin.role },
         correlationId: ctx.correlationId,
       });
     });
+    if (task.source === 'ONE') await this.one.notify(task.id, action === 'UNASSIGN' ? 'UNASSIGNED' : 'ASSIGNED');
     return this.detail(task.id, admin);
   }
 }

@@ -11,8 +11,10 @@ import { DriverAssignmentService } from './driver-assignment.service';
 
 const flag = z.enum(['true', 'false']).transform((v) => v === 'true');
 const cityFilter = z.string().uuid().optional().describe('Only this city (must be one of yours if you are city-scoped)');
-const summaryQuery = z.object({ cityId: cityFilter });
+const sourceFilter = z.enum(['LOCAL', 'ONE']).optional().describe('LOCAL = Delivez Now shop orders · ONE = Delivez One bookings (Courier, Forget Something, Return Pickup) · empty = both');
+const summaryQuery = z.object({ cityId: cityFilter, source: sourceFilter });
 const listQuery = z.object({
+  source: sourceFilter,
   tab: z.enum(ASSIGNMENT_TABS).default('UNASSIGNED').describe('UNASSIGNED = waiting for a driver · ASSIGNED = driver going to the shop · ON_THE_WAY = picked up · DONE = delivered, failed or cancelled'),
   search: z.string().trim().max(80).optional().describe('Order number, shop name, driver name or driver code'),
   cityId: cityFilter,
@@ -53,7 +55,7 @@ export class DriverAssignmentController {
   /** Counts for the top of the screen: deliveries waiting, assigned, on the way, done today; drivers online, busy, free. */
   @Get('summary')
   summary(@ZodQuery(summaryQuery) q: z.infer<typeof summaryQuery>, @CurrentAdmin() a: AdminContext) {
-    return this.assignment.summary(a, q.cityId);
+    return this.assignment.summary(a, q.cityId, q.source);
   }
 
   /** Deliveries in one tab. The waiting tab lists the longest-waiting delivery first. */

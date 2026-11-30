@@ -97,7 +97,7 @@ export function codBlocker(mode: CodMode, reference: string | undefined): string
 
 // ------------------------------------------------------------------ failed delivery
 /** What the rider saw of the customer (the app's FoodFailurePolicy.customerStatuses). */
-export const CUSTOMER_STATUSES = ['NOT_ANSWERING', 'ASKED_TO_COME_LATER', 'REFUSED', 'ADDRESS_NOT_FOUND', 'REACHABLE_WAITING'] as const;
+export const CUSTOMER_STATUSES = ['NOT_ANSWERING', 'ASKED_TO_COME_LATER', 'REFUSED', 'ADDRESS_NOT_FOUND', 'REACHABLE_WAITING', 'SECURITY_REFUSED'] as const;
 export type CustomerStatus = (typeof CUSTOMER_STATUSES)[number];
 
 export const CUSTOMER_STATUS_TEXT: Record<CustomerStatus, string> = {
@@ -106,4 +106,5 @@ export const CUSTOMER_STATUS_TEXT: Record<CustomerStatus, string> = {
   REFUSED: 'refused the order',
   ADDRESS_NOT_FOUND: 'address could not be found',
   REACHABLE_WAITING: 'reachable, waiting',
+  SECURITY_REFUSED: 'security refused entry',
 };

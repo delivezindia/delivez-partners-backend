@@ -1,6 +1,6 @@
 # Delivez Core API — full reference
 
-Version 0.1.0 · 329 endpoints · generated from the live Swagger spec (`/docs-json`). Base URL: `https://partners.api.delivez.com` (local: `http://localhost:4000`).
+Version 0.1.0 · 333 endpoints · generated from the live Swagger spec (`/docs-json`). Base URL: `https://partners.api.delivez.com` (local: `http://localhost:4000`).
 
 One backend for the Partners app, the customer app (Local), the admin console, hub management and the rider app.
 
@@ -27,7 +27,8 @@ Interactive version: `/docs` on the API (password protected on servers). Import 
 - [orders](#orders) (16)
 - [reports](#reports) (4)
 - [admin · driver assignment](#admin-driver-assignment) (10)
-- [rider · work](#rider-work) (15)
+- [rider · work](#rider-work) (16)
+- [integrations · Delivez One](#integrations-delivez-one) (3)
 - [local](#local) (38)
 - [lab-bookings](#lab-bookings) (20)
 - [pharmacy](#pharmacy) (9)
@@ -2745,7 +2746,8 @@ _(no fields)_
 | `safeDropPlace` | string |  | max 200 chars, DELIVERED, safe drop: where you left it |
 | `codMode` | `CASH` \| `UPI` |  | DELIVERED on a COD order: CASH (default) or UPI |
 | `codReference` | string |  | max 20 chars, DELIVERED, codMode UPI: the 12-digit UTR from the customer’s payment screen |
-| `customerStatus` | `NOT_ANSWERING` \| `ASKED_TO_COME_LATER` \| `REFUSED` \| `ADDRESS_NOT_FOUND` \| `REACHABLE_WAITING` |  | FAILED: NOT_ANSWERING · ASKED_TO_COME_LATER · REFUSED · ADDRESS_NOT_FOUND · REACHABLE_WAITING |
+| `customerStatus` | `NOT_ANSWERING` \| `ASKED_TO_COME_LATER` \| `REFUSED` \| `ADDRESS_NOT_FOUND` \| `REACHABLE_WAITING` \| `SECURITY_REFUSED` |  | FAILED: NOT_ANSWERING · ASKED_TO_COME_LATER · REFUSED · ADDRESS_NOT_FOUND · REACHABLE_WAITING · SECURITY_REFUSED |
+| `receivedBy` | string |  | max 80 chars, DELIVERED, Delivez One surprise gift: who received it (see task.proof.rules) |
 
 ### `POST /v1/rider/tasks/{taskId}/items-check`
 
@@ -2803,6 +2805,34 @@ _(no fields)_
 |---|---|---|---|
 | `note` | string |  | max 300 chars |
 
+### `POST /v1/rider/tasks/{taskId}/one-pickup`
+
+**Delivez One jobs (Courier · Forget Something · Return Pickup), at the pickup point after ARRIVED_AT_PICKUP: the sender's code, a photo and the checks in task.proof.pickup → PICKED_UP.**
+
+**Access:** Bearer token from the RIDER app.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `taskId` | path | string | yes |  |
+
+**Body**
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `code` | string | yes | pattern `^\d{4,6}$`, The pickup code the sender reads out (Delivez One shows it to them) |
+| `photoKey` | string | yes | min 10 chars, max 250 chars, fileKey from POST tasks/:id/proof/presign: a photo of what you collect |
+| `handedOverBy` | string |  | max 80 chars, Forget Something: who handed the items over |
+| `parcels` | object[] |  | at most 50 items, Courier: every parcel (index from task.parcels) |
+| `parcels[].index` | integer |  | ≥ 0, ≤ 50 |
+| `parcels[].condition` | `OK` \| `DAMAGED` |  |  |
+| `parcels[].weightKg` | number |  | ≥ 0, ≤ 500 |
+| `items` | object[] |  | at most 50 items, Forget Something / Return Pickup: every item (index from task.items) |
+| `items[].index` | integer |  | ≥ 0, ≤ 50 |
+| `items[].status` | `OK` \| `MISSING` \| `DAMAGED` |  |  |
+| `items[].serial` | string |  | max 60 chars |
+| `returnRef` | string |  | max 60 chars, Return Pickup: the Return ID / AWB on the parcel label |
+| `note` | string |  | max 300 chars |
+
 ### `POST /v1/rider/tasks/{taskId}/proof/presign`
 
 **Upload link for the delivery photo or the food packaging photo. PUT the bytes to uploadUrl, then send fileKey.**
@@ -2819,6 +2849,106 @@ _(no fields)_
 |---|---|---|---|
 | `contentType` | `image/jpeg` \| `image/png` \| `image/webp` | yes |  |
 | `size` | integer | yes | > 0, ≤ 10485760 |
+
+## integrations · Delivez One
+
+### `POST /v1/integrations/one/jobs`
+
+**A paid booking → a rider job. Returns the pickup and delivery codes to show the sender and the receiver.**
+
+**Access:** public, no login.
+
+**Body**
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `service` | `COURIER` \| `FORGOT_SOMETHING` \| `RETURN_PICKUP` | yes | COURIER · FORGOT_SOMETHING · RETURN_PICKUP |
+| `bookingId` | string | yes | min 3 chars, max 64 chars, The booking id in Delivez One (sending it again returns the same job) |
+| `bookingNumber` | string | yes | min 3 chars, max 40 chars |
+| `customerName` | string |  | max 80 chars |
+| `pickup` | object | yes |  |
+| `pickup.name` | string | yes | min 2 chars, max 80 chars |
+| `pickup.phone` | string | yes | pattern `^\+?\d{10,13}$` |
+| `pickup.address` | object | yes |  |
+| `pickup.address.line1` | string | yes | min 3 chars, max 200 chars |
+| `pickup.address.line2` | string |  | max 200 chars |
+| `pickup.address.landmark` | string |  | max 120 chars |
+| `pickup.address.city` | string |  | max 80 chars |
+| `pickup.address.pincode` | string |  | max 10 chars |
+| `pickup.lat` | number | yes | ≥ -90, ≤ 90 |
+| `pickup.lng` | number | yes | ≥ -180, ≤ 180 |
+| `pickup.instructions` | string |  | max 300 chars |
+| `drop` | object | yes |  |
+| `drop.name` | string | yes | min 2 chars, max 80 chars |
+| `drop.phone` | string | yes | pattern `^\+?\d{10,13}$` |
+| `drop.address` | object | yes |  |
+| `drop.address.line1` | string | yes | min 3 chars, max 200 chars |
+| `drop.address.line2` | string |  | max 200 chars |
+| `drop.address.landmark` | string |  | max 120 chars |
+| `drop.address.city` | string |  | max 80 chars |
+| `drop.address.pincode` | string |  | max 10 chars |
+| `drop.lat` | number | yes | ≥ -90, ≤ 90 |
+| `drop.lng` | number | yes | ≥ -180, ≤ 180 |
+| `drop.instructions` | string |  | max 300 chars |
+| `pickupCode` | string |  | pattern `^\d{4,6}$`, Code the sender reads out to the rider; generated when missing |
+| `deliveryCode` | string |  | pattern `^\d{4,6}$`, Code the receiver reads out at the drop; generated when missing |
+| `codAmount` | integer |  | ≥ 0, ≤ 10000000, Paise to collect at the drop (0 = prepaid) |
+| `distanceKm` | number |  | ≥ 0, ≤ 2000 |
+| `pickupAt` | string (date-time) |  | Scheduled pickup; riders are looked for shortly before |
+| `details` | object |  |  |
+| `details.parcels` | object[] |  | at most 20 items |
+| `details.parcels[].ref` | string |  | max 60 chars |
+| `details.parcels[].description` | string |  | max 200 chars |
+| `details.parcels[].weightKg` | number |  | ≥ 0, ≤ 500 |
+| `details.parcels[].fragile` | boolean |  |  |
+| `details.parcels[].declaredValue` | number |  | ≥ 0 |
+| `details.gift` | object |  |  |
+| `details.gift.occasion` | string |  | max 60 chars |
+| `details.gift.message` | string |  | max 300 chars |
+| `details.gift.surprise` | boolean |  |  |
+| `details.gift.anonymous` | boolean |  |  |
+| `details.gift.greetingCard` | boolean |  |  |
+| `details.items` | object[] |  | at most 30 items |
+| `details.items[].name` | string |  | min 1 chars, max 120 chars |
+| `details.items[].qty` | integer |  | ≥ 1, ≤ 100 |
+| `details.items[].description` | string |  | max 200 chars |
+| `details.items[].serialRequired` | boolean |  |  |
+| `details.authorizedContact` | object |  |  |
+| `details.authorizedContact.name` | string |  | max 80 chars |
+| `details.authorizedContact.phone` | string |  | max 15 chars |
+| `details.returnRef` | string |  | max 60 chars |
+| `details.returnType` | string |  | max 40 chars |
+| `details.destinationType` | string |  | max 40 chars |
+| `details.contactlessAllowed` | boolean |  |  |
+| `details.safeDropAllowed` | boolean |  |  |
+
+### `POST /v1/integrations/one/jobs/{service}/{bookingId}/cancel`
+
+**The customer cancelled: allowed until the rider has the parcel (409 ALREADY_PICKED_UP after).**
+
+**Access:** public, no login.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `service` | path | string | yes |  |
+| `bookingId` | path | string | yes |  |
+
+**Body**
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `reason` | string |  | max 200 chars |
+
+### `GET /v1/integrations/one/jobs/{service}/{bookingId}`
+
+**Where the delivery stands (signature over an empty body).**
+
+**Access:** public, no login.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `service` | path | string | yes |  |
+| `bookingId` | path | string | yes |  |
 
 ## local
 
@@ -4422,7 +4552,7 @@ _(no fields)_
 | Field | Type | Required | Rules |
 |---|---|---|---|
 | `tier` | `DELIVEZ_BIZ` \| `DELIVEZ_NOW` \| `DELIVEZ_ONE` | yes |  |
-| `services` | `E_COMMERCE` \| `B2B_LOGISTICS` \| `QUICK_COMMERCE` \| `HYPERLOCAL` \| `COLD_CHAIN` \| `CRITICAL_SPARE_PARTS` \| `DRONE_HYBRID` \| `EVENT_EXHIBITION` \| `WHITE_GLOVE` \| `HAND_CARRY` \| `HIGH_VALUE_SECURE` \| `IT_ASSET` \| `LINEHAUL` \| `MACHINERY_MOVEMENT` \| `MEDICAL_PHARMA` \| `CONFIDENTIAL_DOCUMENT` \| `OFFICE_RELOCATION` \| `PHARMACY` \| `FOOD_DELIVERY` \| `GROCERY_DELIVERY` \| `CONFIDENTIAL_DELIVERY` \| `COURIER_DELIVERY` \| `LUGGAGE_DELIVERY` \| `FORGET_SOMETHING` \| `RETURN_PICKUP`[] | yes |  |
+| `services` | `E_COMMERCE` \| `B2B_LOGISTICS` \| `QUICK_COMMERCE` \| `HYPERLOCAL` \| `COLD_CHAIN` \| `CRITICAL_SPARE_PARTS` \| `DRONE_HYBRID` \| `EVENT_EXHIBITION` \| `WHITE_GLOVE` \| `HAND_CARRY` \| `HIGH_VALUE_SECURE` \| `IT_ASSET` \| `LINEHAUL` \| `MACHINERY_MOVEMENT` \| `MEDICAL_PHARMA` \| `CONFIDENTIAL_DOCUMENT` \| `OFFICE_RELOCATION` \| `PHARMACY` \| `FOOD_DELIVERY` \| `GROCERY_DELIVERY` \| `LOCAL_BAZAAR` \| `CONFIDENTIAL_DELIVERY` \| `COURIER_DELIVERY` \| `LUGGAGE_DELIVERY` \| `FORGET_SOMETHING` \| `RETURN_PICKUP`[] | yes |  |
 | `workingDays` | `MON` \| `TUE` \| `WED` \| `THU` \| `FRI` \| `SAT` \| `SUN`[] | yes |  |
 | `shift` | `MORNING` \| `EVENING` \| `NIGHT` \| `FLEXIBLE` | yes |  |
 | `workPreference` | `FULL_TIME` \| `PART_TIME` \| `PER_ORDER` | yes |  |

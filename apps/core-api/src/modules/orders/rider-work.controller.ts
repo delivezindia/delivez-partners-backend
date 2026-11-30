@@ -35,7 +35,8 @@ const stepSchema = z.object({
   safeDropPlace: z.string().trim().max(200).optional().describe('DELIVERED, safe drop: where you left it'),
   codMode: z.enum(COD_MODES).optional().describe('DELIVERED on a COD order: CASH (default) or UPI'),
   codReference: z.string().trim().max(20).optional().describe('DELIVERED, codMode UPI: the 12-digit UTR from the customer’s payment screen'),
-  customerStatus: z.enum(CUSTOMER_STATUSES).optional().describe('FAILED: NOT_ANSWERING · ASKED_TO_COME_LATER · REFUSED · ADDRESS_NOT_FOUND · REACHABLE_WAITING'),
+  customerStatus: z.enum(CUSTOMER_STATUSES).optional().describe('FAILED: NOT_ANSWERING · ASKED_TO_COME_LATER · REFUSED · ADDRESS_NOT_FOUND · REACHABLE_WAITING · SECURITY_REFUSED'),
+  receivedBy: z.string().trim().max(80).optional().describe('DELIVERED, Delivez One surprise gift: who received it (see task.proof.rules)'),
 });
 const packagingSchema = z.object({
   sealIntact: z.boolean(),
@@ -44,6 +45,15 @@ const packagingSchema = z.object({
   spillSafe: z.boolean(),
   photoKey: z.string().min(10).max(250).describe('fileKey from POST tasks/:id/proof/presign'),
   note: z.string().trim().max(300).optional().describe('Needed when any check is false — sent to the shop'),
+});
+const onePickupSchema = z.object({
+  code: z.string().trim().regex(/^\d{4,6}$/, 'Enter the 4-digit pickup code').describe('The pickup code the sender reads out (Delivez One shows it to them)'),
+  photoKey: z.string().min(10).max(250).describe('fileKey from POST tasks/:id/proof/presign: a photo of what you collect'),
+  handedOverBy: z.string().trim().max(80).optional().describe('Forget Something: who handed the items over'),
+  parcels: z.array(z.object({ index: z.number().int().min(0).max(50), condition: z.enum(['OK', 'DAMAGED']), weightKg: z.number().min(0).max(500).optional() })).max(50).optional().describe('Courier: every parcel (index from task.parcels)'),
+  items: z.array(z.object({ index: z.number().int().min(0).max(50), status: z.enum(['OK', 'MISSING', 'DAMAGED']), serial: z.string().trim().max(60).optional() })).max(50).optional().describe('Forget Something / Return Pickup: every item (index from task.items)'),
+  returnRef: z.string().trim().max(60).optional().describe('Return Pickup: the Return ID / AWB on the parcel label'),
+  note: z.string().trim().max(300).optional(),
 });
 const prepDelaySchema = z.object({ note: z.string().trim().max(300).optional() });
 const itemsCheckSchema = z.object({
@@ -151,6 +161,13 @@ export class RiderWorkController {
   @HttpCode(200)
   prepDelay(@CurrentUser() u: AuthUser, @Param('taskId', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(prepDelaySchema)) b: z.infer<typeof prepDelaySchema>) {
     return this.work.prepDelay(u.userId, id, b.note);
+  }
+
+  /** Delivez One jobs (Courier · Forget Something · Return Pickup), at the pickup point after ARRIVED_AT_PICKUP: the sender's code, a photo and the checks in task.proof.pickup → PICKED_UP. */
+  @Post('tasks/:taskId/one-pickup')
+  @HttpCode(200)
+  onePickup(@CurrentUser() u: AuthUser, @Param('taskId', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(onePickupSchema)) b: z.infer<typeof onePickupSchema>) {
+    return this.work.onePickup(u.userId, id, b);
   }
 
   /** Upload link for the delivery photo or the food packaging photo. PUT the bytes to uploadUrl, then send fileKey. */

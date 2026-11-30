@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { acceptRate, autoBlocked, autoGaveUp, dispatchConfig, loadBlocked, riderScore, searchRadiusKm, timeToOffer, type RiderForDispatch } from './dispatch-rules';
+import { acceptRate, autoBlocked, autoGaveUp, dispatchConfig, loadBlocked, moduleBlocked, modulesFor, riderScore, searchRadiusKm, timeToOffer, type RiderForDispatch } from './dispatch-rules';
 
 const cfg = dispatchConfig({});
 const now = new Date('2026-11-19T12:00:00Z');
@@ -63,5 +63,25 @@ describe('dispatch rules', () => {
     assert.ok(riderScore({ ...base, idleMinutes: 25 }) < riderScore(base));
     assert.equal(acceptRate({ accepted: 0, declined: 0, expired: 0 }), null);
     assert.equal(acceptRate({ accepted: 3, declined: 1, expired: 0 }), 0.75);
+  });
+  it('module matching: each job goes to riders of its module', () => {
+    assert.deepEqual(modulesFor({ vertical: 'EAT' }), ['food']);
+    assert.deepEqual(modulesFor({ vertical: 'PHARMACY' }), ['quickCommerce']);
+    assert.deepEqual(modulesFor({ vertical: 'LOCAL_STORES' }), ['localBazaar', 'quickCommerce']);
+    assert.deepEqual(modulesFor({ oneService: 'COURIER' }), ['personalCourier']);
+    assert.equal(moduleBlocked('food', { vertical: 'EAT' }), null);
+    assert.match(moduleBlocked('quickCommerce', { vertical: 'EAT' })!, /needs food/);
+    assert.equal(moduleBlocked('quickCommerce', { vertical: 'LOCAL_STORES' }), null);
+    assert.equal(moduleBlocked('localBazaar', { vertical: 'LOCAL_STORES' }), null);
+    assert.match(moduleBlocked('food', { vertical: 'GROCERY' })!, /quickCommerce/);
+    // Delivez One jobs only to riders approved for that module
+    assert.equal(moduleBlocked('forgetSomething', { oneService: 'FORGOT_SOMETHING' }), null);
+    assert.ok(moduleBlocked('personalCourier', { oneService: 'RETURN_PICKUP' }));
+    assert.ok(moduleBlocked('food', { oneService: 'COURIER' }));
+    // riders with no module (approved before modules): Delivez Now yes, Delivez One no
+    assert.equal(moduleBlocked(null, { vertical: 'EAT' }), null);
+    assert.ok(moduleBlocked(null, { oneService: 'COURIER' }));
+    // switched off: anyone
+    assert.equal(moduleBlocked('food', { vertical: 'GROCERY' }, { DISPATCH_MODULE_MATCH: 'off' }), null);
   });
 });

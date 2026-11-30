@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "6f1d0b8e-2c47-4f0a-9a51-8d3c2e7b4a10",
     "name": "Delivez Now + Partners API — Local",
-    "description": "All 303 requests of the Delivez core API (customer app Delivez Now, Partners, admin console / hub, riders). Generated from the API's own docs by `node scripts/generate-postman.mjs`.\n\n**Log in**\n1. Set the `phone` collection variable (10 digits).\n2. auth → **Send OTP**. The SMS code goes to that phone; put it in `otpCode` (on test servers the code comes back in the response and is filled in for you).\n3. auth → **Verify OTP** for the app you want: *LOCAL* = Delivez Now customer, *PARTNERS* = store owner / staff, *ADMIN* = admin console / hub, *RIDER* = delivery partner. That app's token is saved and used by its requests (the request name shows `[PARTNERS]`, `[ADMIN]`, ... when it is not the customer app).\n4. Customer requests on a shop use `{{shopId}}` / `{{labId}}` / `{{pharmacyId}}`: local → **Nearby shops** fills them.\n5. Store requests use `{{storeId}}`: partners → **My account and stores** fills it with your first store (or set it by hand).\n\nTokens last 15 minutes: run auth → **Refresh** (uses the last app you logged in with) or verify again.\nErrors: `{ \"error\": { \"code\", \"message\", \"details\" } }`; `details.fieldErrors` names the field.\n\n",
+    "description": "All 333 requests of the Delivez core API (customer app Delivez Now, Partners, admin console / hub, riders). Generated from the API's own docs by `node scripts/generate-postman.mjs`.\n\n**Log in**\n1. Set the `phone` collection variable (10 digits).\n2. auth → **Send OTP**. The SMS code goes to that phone; put it in `otpCode` (on test servers the code comes back in the response and is filled in for you).\n3. auth → **Verify OTP** for the app you want: *LOCAL* = Delivez Now customer, *PARTNERS* = store owner / staff, *ADMIN* = admin console / hub, *RIDER* = delivery partner. That app's token is saved and used by its requests (the request name shows `[PARTNERS]`, `[ADMIN]`, ... when it is not the customer app).\n4. Customer requests on a shop use `{{shopId}}` / `{{labId}}` / `{{pharmacyId}}`: local → **Nearby shops** fills them.\n5. Store requests use `{{storeId}}`: partners → **My account and stores** fills it with your first store (or set it by hand).\n\nTokens last 15 minutes: run auth → **Refresh** (uses the last app you logged in with) or verify again.\nErrors: `{ \"error\": { \"code\", \"message\", \"details\" } }`; `details.fieldErrors` names the field.\n\n",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "version": "0.1.0"
   },
@@ -9514,8 +9514,8 @@
               "variable": [
                 {
                   "key": "type",
-                  "value": "PAN",
-                  "description": "one of: PAN, ADDRESS_PROOF, BANK_PROOF, GOV_ID, PHOTO, DRIVING_LICENCE, VEHICLE_RC, VEHICLE_INSURANCE"
+                  "value": "PHOTO",
+                  "description": "one of: PHOTO, PAN, ADDRESS_PROOF, BANK_PROOF, GOV_ID, DRIVING_LICENCE, VEHICLE_RC, VEHICLE_INSURANCE"
                 }
               ]
             },
@@ -9637,7 +9637,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         },
@@ -9705,7 +9705,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, ACCOUNT_MANAGER, DISPATCHER."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE, ACCOUNT_MANAGER, DISPATCHER."
           },
           "response": []
         },
@@ -9946,7 +9946,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, COMPLIANCE.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"documentNumber\": \"\",\n  \"expiresAt\": \"{{tomorrow}}T10:00:00.000Z\"\n}",
@@ -10002,7 +10002,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, COMPLIANCE.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Testing from Postman\"\n}",
@@ -10054,7 +10054,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER."
           },
           "response": []
         },
@@ -10101,7 +10101,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Testing from Postman\"\n}",
@@ -10157,7 +10157,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Testing from Postman\"\n}",
@@ -10213,7 +10213,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Testing from Postman\"\n}",
@@ -10269,7 +10269,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Testing from Postman\"\n}",
@@ -10325,7 +10325,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, COMPLIANCE.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, COMPLIANCE, ZONE_HEAD, STATE_HEAD.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Testing from Postman\"\n}",
@@ -10381,7 +10381,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, ZONE_HEAD.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Testing from Postman\"\n}",
@@ -10437,7 +10437,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Testing from Postman\"\n}",
@@ -10493,7 +10493,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Testing from Postman\"\n}",
@@ -10549,7 +10549,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"message\": \"Testing from Postman\"\n}",
@@ -10612,7 +10612,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, SUPPORT.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, SUPPORT, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"isActive\": false,\n  \"reason\": \"Testing from Postman\"\n}",
@@ -10655,7 +10655,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER."
           },
           "response": []
         },
@@ -10693,10 +10693,10 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"phone\": \"9876543210\",\n  \"fullName\": \"QA Tester\",\n  \"role\": \"FOUNDER\",\n  \"cityIds\": []\n}",
+              "raw": "{\n  \"phone\": \"9876543210\",\n  \"fullName\": \"QA Tester\",\n  \"role\": \"FOUNDER\",\n  \"scopeLevel\": \"NATIONAL\",\n  \"scopeIds\": [\n    \"x\"\n  ],\n  \"cityIds\": [\n    \"00000000-0000-4000-8000-000000000000\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -10748,10 +10748,10 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"role\": \"FOUNDER\",\n  \"cityIds\": [\n    \"00000000-0000-4000-8000-000000000000\"\n  ],\n  \"isActive\": false\n}",
+              "raw": "{\n  \"role\": \"FOUNDER\",\n  \"scopeLevel\": \"NATIONAL\",\n  \"scopeIds\": [\n    \"x\"\n  ],\n  \"cityIds\": [\n    \"00000000-0000-4000-8000-000000000000\"\n  ],\n  \"isActive\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -10829,10 +10829,10 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"QA Tester\",\n  \"state\": \"Karnataka\",\n  \"centerLat\": 6,\n  \"centerLng\": 68\n}",
+              "raw": "{\n  \"name\": \"QA Tester\",\n  \"state\": \"Karnataka\",\n  \"districtId\": \"00000000-0000-4000-8000-000000000000\",\n  \"centerLat\": 6,\n  \"centerLng\": 68\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -10884,10 +10884,10 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"isActive\": false,\n  \"centerLat\": 6,\n  \"centerLng\": 68\n}",
+              "raw": "{\n  \"isActive\": false,\n  \"centerLat\": 6,\n  \"centerLng\": 68,\n  \"districtId\": \"00000000-0000-4000-8000-000000000000\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -10940,7 +10940,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"QA Tester\"\n}",
@@ -10995,7 +10995,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"isActive\": false,\n  \"name\": \"QA Tester\"\n}",
@@ -11094,7 +11094,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"codes\": [\n    \"560001\"\n  ],\n  \"zoneId\": \"00000000-0000-4000-8000-000000000000\",\n  \"serviceable\": true\n}",
@@ -11316,6 +11316,388 @@
           "response": []
         },
         {
+          "name": "Tree [ADMIN]",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/geo/tree",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "geo",
+                "tree"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the ADMIN app · any admin role."
+          },
+          "response": []
+        },
+        {
+          "name": "Every role, its level, what it may do and whom it may add (with what you yourself may grant). [ADMIN]",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/geo/permissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "geo",
+                "permissions"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE, DISPATCHER."
+          },
+          "response": []
+        },
+        {
+          "name": "Add zone [ADMIN]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/geo/zones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "geo",
+                "zones"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"QA Tester\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update zone [ADMIN]",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/geo/zones/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "geo",
+                "zones",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"QA Tester\",\n  \"isActive\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Add state [ADMIN]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/geo/states",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "geo",
+                "states"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"QA Tester\",\n  \"code\": \"{{otpCode}}\",\n  \"regionId\": \"00000000-0000-4000-8000-000000000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update state [ADMIN]",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/geo/states/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "geo",
+                "states",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"QA Tester\",\n  \"isActive\": false,\n  \"regionId\": \"00000000-0000-4000-8000-000000000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Add district [ADMIN]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/geo/districts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "geo",
+                "districts"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"QA Tester\",\n  \"stateId\": \"00000000-0000-4000-8000-000000000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update district [ADMIN]",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/geo/districts/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "geo",
+                "districts",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"QA Tester\",\n  \"isActive\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
           "name": "Playing the rider at the door (until the rider app exists): items the customer handed back. [ADMIN]",
           "request": {
             "method": "POST",
@@ -11358,7 +11740,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"items\": [\n    {\n      \"itemId\": \"00000000-0000-4000-8000-000000000000\",\n      \"qty\": 1,\n      \"reason\": \"DAMAGED\"\n    }\n  ],\n  \"note\": \"Testing from Postman\"\n}",
@@ -11411,7 +11793,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         },
@@ -11566,7 +11948,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, SUPPORT.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE, SUPPORT.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"code\": \"OPS_STORE_CANNOT_FULFIL\",\n  \"note\": \"Testing from Postman\"\n}",
@@ -11618,7 +12000,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         },
@@ -11665,7 +12047,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"status\": \"EN_ROUTE_TO_PICKUP\",\n  \"reason\": \"Testing from Postman\",\n  \"code\": \"FAIL_CUSTOMER_UNAVAILABLE\"\n}",
@@ -11757,7 +12139,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, SUPPORT.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE, SUPPORT.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"action\": \"VIEWED\"\n}",
@@ -11802,7 +12184,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, SUPPORT."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE, SUPPORT."
           },
           "response": []
         },
@@ -11850,7 +12232,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, SUPPORT.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE, SUPPORT.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"note\": \"Testing from Postman\"\n}",
@@ -11963,7 +12345,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"minutes\": 1,\n  \"reason\": \"Updated by Delivez ops\"\n}",
@@ -12020,7 +12402,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, SUPPORT.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE, SUPPORT.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"note\": \"Testing from Postman\"\n}",
@@ -12073,7 +12455,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, SUPPORT."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE, SUPPORT."
           },
           "response": []
         },
@@ -12117,7 +12499,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         },
@@ -12196,7 +12578,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         },
@@ -12240,7 +12622,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         },
@@ -12288,7 +12670,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"mode\": \"ALL\"\n}",
@@ -12339,7 +12721,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         },
@@ -12484,7 +12866,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         },
@@ -12633,7 +13015,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, SUPPORT.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE, SUPPORT.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Testing from Postman\"\n}",
@@ -12792,7 +13174,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         },
@@ -12835,7 +13217,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         },
@@ -12883,7 +13265,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, SUPPORT.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, SUPPORT, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"body\": \"x\",\n  \"status\": \"WAITING_ON_USER\"\n}",
@@ -12940,7 +13322,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, SUPPORT.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, SUPPORT, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"status\": \"OPEN\"\n}",
@@ -12993,7 +13375,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, SUPPORT."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, SUPPORT, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         },
@@ -13036,7 +13418,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         },
@@ -13079,7 +13461,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         },
@@ -13122,7 +13504,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         },
@@ -13157,7 +13539,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER."
           },
           "response": []
         },
@@ -13192,7 +13574,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER."
           },
           "response": []
         }
@@ -13345,7 +13727,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER."
           },
           "response": []
         },
@@ -13396,7 +13778,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER."
           },
           "response": []
         },
@@ -13451,7 +13833,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Testing from Postman\"\n}",
@@ -13508,7 +13890,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"cityId\": \"00000000-0000-4000-8000-000000000000\",\n  \"module\": \"ecommerce\",\n  \"hub\": \"\"\n}",
@@ -13565,7 +13947,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Testing from Postman\"\n}",
@@ -13622,7 +14004,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Testing from Postman\"\n}",
@@ -13678,7 +14060,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Testing from Postman\"\n}",
@@ -13730,7 +14112,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER."
           },
           "response": []
         }
@@ -14463,7 +14845,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"accountManagerId\": \"00000000-0000-4000-8000-000000000000\"\n}",
@@ -14508,7 +14890,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         }
@@ -14647,7 +15029,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         },
@@ -14690,7 +15072,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         },
@@ -14757,7 +15139,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         },
@@ -14800,7 +15182,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         },
@@ -14861,7 +15243,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, FINANCE, LEGAL, SUPPORT, AUDITOR, DISPATCHER, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
           },
           "response": []
         },
@@ -14909,7 +15291,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, DISPATCHER.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, DISPATCHER, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"riderId\": \"00000000-0000-4000-8000-000000000000\",\n  \"note\": \"Testing from Postman\"\n}",
@@ -14966,7 +15348,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, DISPATCHER.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, DISPATCHER, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"riderId\": \"00000000-0000-4000-8000-000000000000\",\n  \"reason\": \"Testing from Postman\"\n}",
@@ -15023,7 +15405,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, DISPATCHER.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, DISPATCHER, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Testing from Postman\"\n}",
@@ -15071,7 +15453,7 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS.",
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"storeId\": \"00000000-0000-4000-8000-000000000000\",\n  \"count\": 3,\n  \"radiusKm\": 2\n}",
@@ -15115,7 +15497,781 @@
                 }
               ]
             },
-            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS."
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "admin · fleet & attendance",
+      "item": [
+        {
+          "name": "List [ADMIN]",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/fleet/vehicles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "fleet",
+                "vehicles"
+              ],
+              "query": [
+                {
+                  "key": "cityId",
+                  "value": "Bengaluru",
+                  "disabled": true,
+                  "description": "optional"
+                },
+                {
+                  "key": "status",
+                  "value": "ACTIVE",
+                  "disabled": true,
+                  "description": "optional · one of: ACTIVE, IN_REPAIR, RETIRED"
+                },
+                {
+                  "key": "category",
+                  "value": "BIKE",
+                  "disabled": true,
+                  "description": "optional · one of: BIKE, THREE_WHEELER, FOUR_WHEELER, TRUCK"
+                },
+                {
+                  "key": "search",
+                  "value": "Bengaluru",
+                  "disabled": true,
+                  "description": "optional"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the ADMIN app · any admin role."
+          },
+          "response": []
+        },
+        {
+          "name": "Create [ADMIN]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/fleet/vehicles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "fleet",
+                "vehicles"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"registration\": \"{{tomorrow}}\",\n  \"category\": \"BIKE\",\n  \"description\": \"Testing from Postman\",\n  \"cityId\": \"00000000-0000-4000-8000-000000000000\",\n  \"hubName\": \"QA Tester\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update [ADMIN]",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/fleet/vehicles/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "fleet",
+                "vehicles",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Testing from Postman\",\n  \"hubName\": \"QA Tester\",\n  \"cityId\": \"00000000-0000-4000-8000-000000000000\",\n  \"status\": \"ACTIVE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Gives the vehicle to a rider; any vehicle they had before is taken off them. [ADMIN]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/fleet/vehicles/:id/assign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "fleet",
+                "vehicles",
+                ":id",
+                "assign"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"riderId\": \"00000000-0000-4000-8000-000000000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Unassign [ADMIN]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/fleet/vehicles/:id/unassign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "fleet",
+                "vehicles",
+                ":id",
+                "unassign"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER."
+          },
+          "response": []
+        },
+        {
+          "name": "Shifts that started that day plus every shift still open, with hours, breaks, vehicle and damage reports. [ADMIN]",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/attendance?date={{tomorrow}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "attendance"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "{{tomorrow}}",
+                  "disabled": false,
+                  "description": "optional"
+                },
+                {
+                  "key": "cityId",
+                  "value": "Bengaluru",
+                  "disabled": true,
+                  "description": "optional"
+                },
+                {
+                  "key": "riderId",
+                  "value": "",
+                  "disabled": true,
+                  "description": "optional"
+                },
+                {
+                  "key": "open",
+                  "value": "true",
+                  "disabled": true,
+                  "description": "optional · one of: true, false"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the ADMIN app · any admin role."
+          },
+          "response": []
+        },
+        {
+          "name": "One shift with its selfies, GPS, breaks and vehicle check / return photos (links valid 10 minutes). [ADMIN]",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/attendance/:shiftId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "attendance",
+                ":shiftId"
+              ],
+              "variable": [
+                {
+                  "key": "shiftId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the ADMIN app · any admin role."
+          },
+          "response": []
+        },
+        {
+          "name": "Closes a shift the rider forgot to punch out of. [ADMIN]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/attendance/:shiftId/end",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "attendance",
+                ":shiftId",
+                "end"
+              ],
+              "variable": [
+                {
+                  "key": "shiftId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Testing from Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "rider · attendance",
+      "item": [
+        {
+          "name": "Status (NOT_PUNCHED_IN · SHIFT_ACTIVE · ON_BREAK · SHIFT_COMPLETED), the open or last shift, today's minutes, the company vehicle and the rules. [RIDER]",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rider/attendance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rider",
+                "attendance"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the RIDER app."
+          },
+          "response": []
+        },
+        {
+          "name": "Your past shifts, newest first. [RIDER]",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rider/attendance/shifts?from={{tomorrow}}&to={{tomorrow}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rider",
+                "attendance",
+                "shifts"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "{{tomorrow}}",
+                  "disabled": false,
+                  "description": "optional"
+                },
+                {
+                  "key": "to",
+                  "value": "{{tomorrow}}",
+                  "disabled": false,
+                  "description": "optional"
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true,
+                  "description": "optional"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the RIDER app."
+          },
+          "response": []
+        },
+        {
+          "name": "Upload link for a selfie or vehicle photo (JPG / PNG / WEBP, 10 MB). PUT the bytes to uploadUrl, then send fileKey. [RIDER]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rider/attendance/photos/presign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rider",
+                "attendance",
+                "photos",
+                "presign"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the RIDER app.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentType\": \"image/jpeg\",\n  \"size\": 102400\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Punch in [RIDER]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rider/attendance/punch-in",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rider",
+                "attendance",
+                "punch-in"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the RIDER app.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientRef\": \"xxxxxx\",\n  \"selfie\": {\n    \"fileKey\": \"xxxxxxxxxx\",\n    \"capturedAt\": \"{{tomorrow}}T10:00:00.000Z\"\n  },\n  \"location\": {\n    \"lat\": 12.9716,\n    \"lng\": 77.5946,\n    \"accuracyM\": 0,\n    \"address\": \"12 MG Road\"\n  },\n  \"vehicle\": {\n    \"vehicleId\": \"00000000-0000-4000-8000-000000000000\",\n    \"confirmedCheckIds\": [\n      \"x\"\n    ],\n    \"photo\": {\n      \"fileKey\": \"xxxxxxxxxx\",\n      \"capturedAt\": \"{{tomorrow}}T10:00:00.000Z\"\n    }\n  },\n  \"goOnline\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Takes you offline for jobs. Not while you carry an order. [RIDER]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rider/attendance/breaks/start",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rider",
+                "attendance",
+                "breaks",
+                "start"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the RIDER app."
+          },
+          "response": []
+        },
+        {
+          "name": "Back online for jobs. [RIDER]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rider/attendance/breaks/end",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rider",
+                "attendance",
+                "breaks",
+                "end"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the RIDER app."
+          },
+          "response": []
+        },
+        {
+          "name": "Ends the shift and takes you offline. Not while you carry an order. [RIDER]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rider/attendance/punch-out",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rider",
+                "attendance",
+                "punch-out"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the RIDER app.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"selfie\": {\n    \"fileKey\": \"xxxxxxxxxx\",\n    \"capturedAt\": \"{{tomorrow}}T10:00:00.000Z\"\n  },\n  \"location\": {\n    \"lat\": 12.9716,\n    \"lng\": 77.5946,\n    \"accuracyM\": 0,\n    \"address\": \"12 MG Road\"\n  },\n  \"vehicleReturn\": {\n    \"vehicleId\": \"00000000-0000-4000-8000-000000000000\",\n    \"confirmedCheckIds\": [\n      \"x\"\n    ],\n    \"photo\": {\n      \"fileKey\": \"xxxxxxxxxx\",\n      \"capturedAt\": \"{{tomorrow}}T10:00:00.000Z\"\n    },\n    \"newDamage\": false,\n    \"issueNote\": \"Testing from Postman\",\n    \"closingOdometerKm\": 0\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "The company vehicle ops assigned to you, with the punch-in and return checklists. `vehicle: null` = none yet. [RIDER]",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rider/vehicle",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rider",
+                "vehicle"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the RIDER app."
           },
           "response": []
         }
@@ -15421,6 +16577,97 @@
           "response": []
         },
         {
+          "name": "Deliveries you finished that day (delivered, failed, cancelled, returned), with what each earned. [RIDER]",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rider/tasks/history?date={{tomorrow}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rider",
+                "tasks",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "{{tomorrow}}",
+                  "disabled": false,
+                  "description": "optional"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the RIDER app."
+          },
+          "response": []
+        },
+        {
+          "name": "Earnings per day (default the last 7 days), today's totals, and cash collected to hand in. Paise. [RIDER]",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rider/earnings?from={{tomorrow}}&to={{tomorrow}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rider",
+                "earnings"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "{{tomorrow}}",
+                  "disabled": false,
+                  "description": "optional"
+                },
+                {
+                  "key": "to",
+                  "value": "{{tomorrow}}",
+                  "disabled": false,
+                  "description": "optional"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the RIDER app."
+          },
+          "response": []
+        },
+        {
           "name": "Task [RIDER]",
           "request": {
             "method": "GET",
@@ -15508,7 +16755,232 @@
             "description": "**Access:** Bearer token from the RIDER app.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"status\": \"EN_ROUTE_TO_PICKUP\",\n  \"otp\": \"1234\",\n  \"cashCollected\": false,\n  \"code\": \"FAIL_CUSTOMER_UNAVAILABLE\",\n  \"reason\": \"Testing from Postman\",\n  \"lat\": 12.9716,\n  \"lng\": 77.5946\n}",
+              "raw": "{\n  \"status\": \"EN_ROUTE_TO_PICKUP\",\n  \"otp\": \"1234\",\n  \"cashCollected\": false,\n  \"code\": \"FAIL_CUSTOMER_UNAVAILABLE\",\n  \"reason\": \"Testing from Postman\",\n  \"lat\": 12.9716,\n  \"lng\": 77.5946,\n  \"handoverMode\": \"IN_PERSON\",\n  \"proofPhotoKey\": \"xxxxxxxxxx\",\n  \"safeDropPlace\": \"\",\n  \"codMode\": \"CASH\",\n  \"codReference\": \"\",\n  \"customerStatus\": \"NOT_ANSWERING\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "At the shop, before pickup: OK / MISSING / WRONG / DAMAGED for every item (lineId from the task). Problems go to the shop's screen. [RIDER]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rider/tasks/:taskId/items-check",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rider",
+                "tasks",
+                ":taskId",
+                "items-check"
+              ],
+              "variable": [
+                {
+                  "key": "taskId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the RIDER app.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"lineId\": \"00000000-0000-4000-8000-000000000000\",\n      \"status\": \"OK\",\n      \"note\": \"Testing from Postman\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Food orders, at the counter: seal, hot/cold, thermal bag, spills + a photo. Any problem needs a note and goes to the shop. [RIDER]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rider/tasks/:taskId/packaging-check",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rider",
+                "tasks",
+                ":taskId",
+                "packaging-check"
+              ],
+              "variable": [
+                {
+                  "key": "taskId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the RIDER app.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sealIntact\": false,\n  \"hotColdSeparated\": false,\n  \"inThermalBag\": false,\n  \"spillSafe\": false,\n  \"photoKey\": \"xxxxxxxxxx\",\n  \"note\": \"Testing from Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Waiting at the shop and the food is past its ready time (+5 min): tells the shop and the hub. [RIDER]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rider/tasks/:taskId/prep-delay",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rider",
+                "tasks",
+                ":taskId",
+                "prep-delay"
+              ],
+              "variable": [
+                {
+                  "key": "taskId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the RIDER app.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Testing from Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Upload link for the delivery photo or the food packaging photo. PUT the bytes to uploadUrl, then send fileKey. [RIDER]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rider/tasks/:taskId/proof/presign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rider",
+                "tasks",
+                ":taskId",
+                "proof",
+                "presign"
+              ],
+              "variable": [
+                {
+                  "key": "taskId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{riderToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "**Access:** Bearer token from the RIDER app.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentType\": \"image/jpeg\",\n  \"size\": 102400\n}",
               "options": {
                 "raw": {
                   "language": "json"

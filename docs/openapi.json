@@ -7483,7 +7483,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -7657,7 +7664,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -7799,9 +7813,15 @@
                       "ASKED_TO_COME_LATER",
                       "REFUSED",
                       "ADDRESS_NOT_FOUND",
-                      "REACHABLE_WAITING"
+                      "REACHABLE_WAITING",
+                      "SECURITY_REFUSED"
                     ],
-                    "description": "FAILED: NOT_ANSWERING · ASKED_TO_COME_LATER · REFUSED · ADDRESS_NOT_FOUND · REACHABLE_WAITING"
+                    "description": "FAILED: NOT_ANSWERING · ASKED_TO_COME_LATER · REFUSED · ADDRESS_NOT_FOUND · REACHABLE_WAITING · SECURITY_REFUSED"
+                  },
+                  "receivedBy": {
+                    "type": "string",
+                    "maxLength": 80,
+                    "description": "DELIVERED, Delivez One surprise gift: who received it (see task.proof.rules)"
                   }
                 },
                 "required": [
@@ -7830,7 +7850,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -7906,7 +7933,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -7979,7 +8013,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -8003,6 +8044,139 @@
                     "maxLength": 300
                   }
                 }
+              }
+            }
+          }
+        },
+        "description": "**Access:** Bearer token from the RIDER app."
+      }
+    },
+    "/v1/rider/tasks/{taskId}/one-pickup": {
+      "post": {
+        "operationId": "RiderWorkController_onePickup",
+        "parameters": [
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delivez One jobs (Courier · Forget Something · Return Pickup), at the pickup point after ARRIVED_AT_PICKUP: the sender's code, a photo and the checks in task.proof.pickup → PICKED_UP.",
+        "tags": [
+          "rider · work"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{4,6}$",
+                    "description": "The pickup code the sender reads out (Delivez One shows it to them)"
+                  },
+                  "photoKey": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 250,
+                    "description": "fileKey from POST tasks/:id/proof/presign: a photo of what you collect"
+                  },
+                  "handedOverBy": {
+                    "type": "string",
+                    "maxLength": 80,
+                    "description": "Forget Something: who handed the items over"
+                  },
+                  "parcels": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "index": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 50
+                        },
+                        "condition": {
+                          "type": "string",
+                          "enum": [
+                            "OK",
+                            "DAMAGED"
+                          ]
+                        },
+                        "weightKg": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 500
+                        }
+                      },
+                      "required": [
+                        "index",
+                        "condition"
+                      ]
+                    },
+                    "maxItems": 50,
+                    "description": "Courier: every parcel (index from task.parcels)"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "index": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 50
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "OK",
+                            "MISSING",
+                            "DAMAGED"
+                          ]
+                        },
+                        "serial": {
+                          "type": "string",
+                          "maxLength": 60
+                        }
+                      },
+                      "required": [
+                        "index",
+                        "status"
+                      ]
+                    },
+                    "maxItems": 50,
+                    "description": "Forget Something / Return Pickup: every item (index from task.items)"
+                  },
+                  "returnRef": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "description": "Return Pickup: the Return ID / AWB on the parcel label"
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "code",
+                  "photoKey"
+                ]
               }
             }
           }
@@ -8149,6 +8323,424 @@
           "admin · driver assignment"
         ],
         "description": "**Access:** Bearer token from the ADMIN app · admin roles: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, ZONE_HEAD, STATE_HEAD, DISTRICT_MANAGER, AREA_MANAGER, PINCODE_EXECUTIVE."
+      }
+    },
+    "/v1/integrations/one/jobs": {
+      "post": {
+        "operationId": "OneIntegrationController_create",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "A paid booking → a rider job. Returns the pickup and delivery codes to show the sender and the receiver.",
+        "tags": [
+          "integrations · Delivez One"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "service": {
+                    "type": "string",
+                    "enum": [
+                      "COURIER",
+                      "FORGOT_SOMETHING",
+                      "RETURN_PICKUP"
+                    ],
+                    "description": "COURIER · FORGOT_SOMETHING · RETURN_PICKUP"
+                  },
+                  "bookingId": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 64,
+                    "description": "The booking id in Delivez One (sending it again returns the same job)"
+                  },
+                  "bookingNumber": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 40
+                  },
+                  "customerName": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "pickup": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 80
+                      },
+                      "phone": {
+                        "type": "string",
+                        "pattern": "^\\+?\\d{10,13}$"
+                      },
+                      "address": {
+                        "type": "object",
+                        "properties": {
+                          "line1": {
+                            "type": "string",
+                            "minLength": 3,
+                            "maxLength": 200
+                          },
+                          "line2": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "landmark": {
+                            "type": "string",
+                            "maxLength": 120
+                          },
+                          "city": {
+                            "type": "string",
+                            "maxLength": 80
+                          },
+                          "pincode": {
+                            "type": "string",
+                            "maxLength": 10
+                          }
+                        },
+                        "required": [
+                          "line1"
+                        ]
+                      },
+                      "lat": {
+                        "type": "number",
+                        "minimum": -90,
+                        "maximum": 90
+                      },
+                      "lng": {
+                        "type": "number",
+                        "minimum": -180,
+                        "maximum": 180
+                      },
+                      "instructions": {
+                        "type": "string",
+                        "maxLength": 300
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "phone",
+                      "address",
+                      "lat",
+                      "lng"
+                    ]
+                  },
+                  "drop": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 80
+                      },
+                      "phone": {
+                        "type": "string",
+                        "pattern": "^\\+?\\d{10,13}$"
+                      },
+                      "address": {
+                        "type": "object",
+                        "properties": {
+                          "line1": {
+                            "type": "string",
+                            "minLength": 3,
+                            "maxLength": 200
+                          },
+                          "line2": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "landmark": {
+                            "type": "string",
+                            "maxLength": 120
+                          },
+                          "city": {
+                            "type": "string",
+                            "maxLength": 80
+                          },
+                          "pincode": {
+                            "type": "string",
+                            "maxLength": 10
+                          }
+                        },
+                        "required": [
+                          "line1"
+                        ]
+                      },
+                      "lat": {
+                        "type": "number",
+                        "minimum": -90,
+                        "maximum": 90
+                      },
+                      "lng": {
+                        "type": "number",
+                        "minimum": -180,
+                        "maximum": 180
+                      },
+                      "instructions": {
+                        "type": "string",
+                        "maxLength": 300
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "phone",
+                      "address",
+                      "lat",
+                      "lng"
+                    ]
+                  },
+                  "pickupCode": {
+                    "type": "string",
+                    "pattern": "^\\d{4,6}$",
+                    "description": "Code the sender reads out to the rider; generated when missing"
+                  },
+                  "deliveryCode": {
+                    "type": "string",
+                    "pattern": "^\\d{4,6}$",
+                    "description": "Code the receiver reads out at the drop; generated when missing"
+                  },
+                  "codAmount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000,
+                    "description": "Paise to collect at the drop (0 = prepaid)"
+                  },
+                  "distanceKm": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2000
+                  },
+                  "pickupAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Scheduled pickup; riders are looked for shortly before"
+                  },
+                  "details": {
+                    "type": "object",
+                    "properties": {
+                      "parcels": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "ref": {
+                              "type": "string",
+                              "maxLength": 60
+                            },
+                            "description": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "weightKg": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 500
+                            },
+                            "fragile": {
+                              "type": "boolean"
+                            },
+                            "declaredValue": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        "maxItems": 20
+                      },
+                      "gift": {
+                        "type": "object",
+                        "properties": {
+                          "occasion": {
+                            "type": "string",
+                            "maxLength": 60
+                          },
+                          "message": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "surprise": {
+                            "type": "boolean"
+                          },
+                          "anonymous": {
+                            "type": "boolean"
+                          },
+                          "greetingCard": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 120
+                            },
+                            "qty": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 100
+                            },
+                            "description": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "serialRequired": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "qty"
+                          ]
+                        },
+                        "maxItems": 30
+                      },
+                      "authorizedContact": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "maxLength": 80
+                          },
+                          "phone": {
+                            "type": "string",
+                            "maxLength": 15
+                          }
+                        },
+                        "required": [
+                          "name"
+                        ]
+                      },
+                      "returnRef": {
+                        "type": "string",
+                        "maxLength": 60
+                      },
+                      "returnType": {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      "destinationType": {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      "contactlessAllowed": {
+                        "type": "boolean"
+                      },
+                      "safeDropAllowed": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "service",
+                  "bookingId",
+                  "bookingNumber",
+                  "pickup",
+                  "drop"
+                ]
+              }
+            }
+          }
+        },
+        "description": "**Access:** public, no login.",
+        "security": []
+      }
+    },
+    "/v1/integrations/one/jobs/{service}/{bookingId}/cancel": {
+      "post": {
+        "operationId": "OneIntegrationController_cancel",
+        "parameters": [
+          {
+            "name": "service",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bookingId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The customer cancelled: allowed until the rider has the parcel (409 ALREADY_PICKED_UP after).",
+        "tags": [
+          "integrations · Delivez One"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "**Access:** public, no login.",
+        "security": []
+      }
+    },
+    "/v1/integrations/one/jobs/{service}/{bookingId}": {
+      "get": {
+        "operationId": "OneIntegrationController_status",
+        "parameters": [
+          {
+            "name": "service",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bookingId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Where the delivery stands (signature over an empty body).",
+        "tags": [
+          "integrations · Delivez One"
+        ],
+        "description": "**Access:** public, no login.",
+        "security": []
       }
     },
     "/v1/admin/coupons": {
@@ -15958,6 +16550,7 @@
                             "PHARMACY",
                             "FOOD_DELIVERY",
                             "GROCERY_DELIVERY",
+                            "LOCAL_BAZAAR",
                             "CONFIDENTIAL_DELIVERY",
                             "COURIER_DELIVERY",
                             "LUGGAGE_DELIVERY",

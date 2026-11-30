@@ -123,6 +123,31 @@ export function acceptRate(counts: { accepted: number; declined: number; expired
   return n === 0 ? null : Math.round((counts.accepted / n) * 100) / 100;
 }
 
+/**
+ * Which rider-app modules may take a delivery. A rider approved for one module (ops set `assignedModule` on approval)
+ * only gets offers from that kind of job. Local shops also go to Quick Commerce riders until enough Local Bazaar
+ * riders have signed up. DISPATCH_MODULE_MATCH=off turns matching off (any approved rider, as before).
+ */
+export const ONE_SERVICES = ['COURIER', 'FORGOT_SOMETHING', 'RETURN_PICKUP'] as const;
+export type OneService = (typeof ONE_SERVICES)[number];
+export const ONE_SERVICE_MODULE: Record<OneService, string> = { COURIER: 'personalCourier', FORGOT_SOMETHING: 'forgetSomething', RETURN_PICKUP: 'returnPickup' };
+const VERTICAL_MODULES: Record<string, string[]> = { EAT: ['food'], GROCERY: ['quickCommerce'], PHARMACY: ['quickCommerce'], LOCAL_STORES: ['localBazaar', 'quickCommerce'], RUSH: ['quickCommerce'] };
+/** The Delivez Now modules — riders approved before modules existed (no module) keep getting these jobs. */
+const NOW_MODULES = ['food', 'quickCommerce', 'localBazaar'];
+
+export function modulesFor(job: { vertical?: string | null; oneService?: OneService | null }): string[] {
+  if (job.oneService) return [ONE_SERVICE_MODULE[job.oneService]];
+  return VERTICAL_MODULES[job.vertical ?? ''] ?? NOW_MODULES;
+}
+
+/** Null when this rider's module may take the job; otherwise why not (shown to ops). */
+export function moduleBlocked(riderModule: string | null | undefined, job: { vertical?: string | null; oneService?: OneService | null }, env: Record<string, string | undefined> = process.env): string | null {
+  if ((env.DISPATCH_MODULE_MATCH ?? 'on').trim().toLowerCase() === 'off') return null;
+  const allowed = modulesFor(job);
+  if (!riderModule) return job.oneService ? 'Not approved for Delivez One jobs' : null;
+  return allowed.includes(riderModule) ? null : `Works in ${riderModule}, this job needs ${allowed.join(' or ')}`;
+}
+
 /** Rider-app steps a rider can report themselves. PICKED_UP is confirmed by the shop (rider's handover code / QR). */
 export const RIDER_STEPS = ['EN_ROUTE_TO_PICKUP', 'ARRIVED_AT_PICKUP', 'EN_ROUTE_TO_DROP', 'ARRIVED_AT_DROP', 'DELIVERED', 'FAILED'] as const;
 export type RiderStep = (typeof RIDER_STEPS)[number];

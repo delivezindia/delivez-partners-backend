@@ -2,7 +2,7 @@ import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@ne
 import { Prisma, type DeliveryTaskStatus } from '@delivez/db';
 import { EventBus } from '../../events/event-bus.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { autoBlocked, autoGaveUp, acceptRate, dispatchConfig, loadBlocked, riderScore, searchRadiusKm, timeToOffer, type DispatchConfig } from './dispatch-rules';
+import { autoBlocked, autoGaveUp, acceptRate, dispatchConfig, loadBlocked, moduleBlocked, riderScore, searchRadiusKm, timeToOffer, type DispatchConfig } from './dispatch-rules';
 import { distanceKm, etaMinutes, OPEN_WITH_RIDER, TAB_STATUSES } from './driver-assignment';
 
 const TICK_MS = 5_000;
@@ -117,14 +117,15 @@ export class DispatchEngineService implements OnModuleInit, OnModuleDestroy {
       where: {
         ...(onlyTaskId ? { id: onlyTaskId } : {}),
         OR: [{ searchStartedAt: { gte: searchCutoff } }, { searchStartedAt: null, createdAt: { gte: searchCutoff } }],
-        source: 'LOCAL',
         status: { in: TAB_STATUSES.UNASSIGNED },
         riderId: null,
         offers: { none: { status: 'OFFERED' } },
-        order: { status: { in: [...ORDER_NEEDS_RIDER] }, fulfilmentType: 'DELIVERY' },
+        // Store orders once the shop has accepted; Delivez One bookings as soon as they arrive (not cancelled).
+        AND: [{ OR: [{ source: 'LOCAL', order: { status: { in: [...ORDER_NEEDS_RIDER] }, fulfilmentType: 'DELIVERY' } }, { source: 'ONE', oneJob: { cancelledAt: null } }] }],
       },
       include: {
-        order: { select: { id: true, status: true, orderNumber: true, storeId: true, store: { select: { name: true, cityId: true } } } },
+        order: { select: { id: true, status: true, orderNumber: true, storeId: true, vertical: true, store: { select: { name: true, cityId: true } } } },
+        oneJob: { select: { service: true, bookingNumber: true, pickupName: true } },
         offers: { where: { respondedAt: { gte: new Date(now.getTime() - SKIP_AFTER_NO_MINUTES * 60_000) } }, select: { riderId: true, status: true, reason: true } },
         _count: { select: { offers: true } },
       },
@@ -157,7 +158,8 @@ export class DispatchEngineService implements OnModuleInit, OnModuleDestroy {
     const taken = new Set<string>(); // riders offered something in this pass
     let n = 0;
     for (const t of tasks) {
-      if (!t.order) continue;
+      if (!t.order && !t.oneJob) continue;
+      const job = { vertical: t.order?.vertical ?? null, oneService: t.oneJob?.service ?? null };
       const skip = new Set(t.offers.filter((o) => o.status === 'DECLINED' || o.status === 'EXPIRED' || (o.status === 'CANCELLED' && o.reason === 'REMOVED_BY_OPS')).map((o) => o.riderId));
       const searching = (now.getTime() - (t.searchStartedAt ?? t.createdAt).getTime()) / 60_000;
       if (autoGaveUp(searching, cfg)) continue; // ops handle it (NO_RIDER alert); riders stay free for fresh orders
@@ -165,7 +167,8 @@ export class DispatchEngineService implements OnModuleInit, OnModuleDestroy {
       let best: { rider: (typeof riders)[number]; km: number; eta: number; score: number } | null = null;
       for (const r of riders) {
         if (taken.has(r.id) || skip.has(r.id)) continue;
-        if (r.cityId && t.order.store.cityId && r.cityId !== t.order.store.cityId) continue;
+        if (r.cityId && t.order?.store.cityId && r.cityId !== t.order.store.cityId) continue;
+        if (moduleBlocked(r.assignedModule, job)) continue;
         if (autoBlocked(r, now, cfg)) continue;
         const km = distanceKm(r.lastLat!, r.lastLng!, t.pickupLat, t.pickupLng);
         if (km > radius) continue;
@@ -177,7 +180,7 @@ export class DispatchEngineService implements OnModuleInit, OnModuleDestroy {
         if (!best || score < best.score) best = { rider: r, km, eta, score };
       }
       if (!best) continue;
-      if (!timeToOffer({ readyAtEstimate: t.readyAtEstimate, orderStatus: t.order.status }, best.eta, now, cfg)) continue;
+      if (!timeToOffer({ readyAtEstimate: t.readyAtEstimate, orderStatus: t.order?.status ?? null }, best.eta, now, cfg)) continue;
       const ok = await this.createOffer(t, best, t._count.offers + 1, now, cfg);
       if (ok) {
         taken.add(best.rider.id);
@@ -188,7 +191,7 @@ export class DispatchEngineService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async createOffer(
-    t: { id: string; status: DeliveryTaskStatus; orderId: string | null; order: { id: string; orderNumber: string; storeId: string; store: { name: string } } | null },
+    t: { id: string; status: DeliveryTaskStatus; orderId: string | null; order: { id: string; orderNumber: string; storeId: string; store: { name: string } } | null; oneJob?: { bookingNumber: string; pickupName: string } | null },
     best: { rider: { id: string; riderCode: string; user: { id: string; fullName: string | null } }; km: number; eta: number; score: number },
     round: number,
     now: Date,
@@ -203,7 +206,7 @@ export class DispatchEngineService implements OnModuleInit, OnModuleDestroy {
         // Straight to the rider's phone (realtime room user:<id>); the app also polls GET /rider/offers/current.
         await this.events.publish(tx, {
           type: 'rider.offer',
-          data: { userId: best.rider.user.id, riderId: best.rider.id, offerId: offer.id, taskId: t.id, orderNumber: t.order?.orderNumber, store: t.order?.store.name, expiresAt: offer.expiresAt.toISOString(), distanceKm: best.km },
+          data: { userId: best.rider.user.id, riderId: best.rider.id, offerId: offer.id, taskId: t.id, orderNumber: t.order?.orderNumber ?? t.oneJob?.bookingNumber, store: t.order?.store.name ?? t.oneJob?.pickupName, expiresAt: offer.expiresAt.toISOString(), distanceKm: best.km },
           actor: { type: 'SYSTEM' },
         });
       });

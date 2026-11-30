@@ -221,3 +221,115 @@ Pay per delivery (server settings): ₹25 + ₹7 per km (shop → customer) + �
 | `POST /admin/attendance/:shiftId/end` `{ note }` | Close a shift the rider forgot to punch out of. |
 
 Reading: any admin. Changing: FOUNDER, HEAD_OF_OPS, REGIONAL_HEAD, CITY_OPS, COMPLIANCE.
+
+## 7. Which jobs a rider gets (module matching)
+
+Ops pick the rider's app module when they approve the rider (`module` in `POST /admin/riders/applications/:id/approve`). Job offers follow it:
+
+| Job | Offered to riders of module |
+|---|---|
+| Restaurant orders (`EAT`) | `food` |
+| Pharmacy, grocery (`PHARMACY`, `GROCERY`) | `quickCommerce` |
+| Local shops (`LOCAL_STORES`) | `localBazaar`, and `quickCommerce` until there are enough Local Bazaar riders |
+| Delivez One Courier / Forget Something / Return Pickup | `personalCourier` / `forgetSomething` / `returnPickup` only |
+
+- Riders approved before modules existed have no module. They keep getting Delivez Now jobs, but no Delivez One jobs.
+- Offers and tasks carry `module` (and, for Delivez One, `source: "ONE"` and `service`). The app opens the matching module.
+- `DISPATCH_MODULE_MATCH=off` on the server switches matching off.
+- In the ops console's Driver assignment, each driver shows `module` and `moduleMismatch`. Delivez One jobs can't be given to a driver of another module (`409 DRIVER_WRONG_MODULE`).
+
+## 8. Local Bazaar (`vertical: "LOCAL_STORES"`, module `localBazaar`)
+
+- **Sign-up:** Delivez Now → **Local Bazaar** (service `LOCAL_BAZAAR`).
+- **Item check:** `POST /rider/tasks/:id/items-check` for every item, before riding off. It's allowed at the counter before the shop hands over, and also right after (`PICKED_UP`). `EN_ROUTE_TO_DROP` without it → `409 ITEM_CHECK_REQUIRED`. The server setting `RIDER_BAZAAR_ITEM_CHECK_REQUIRED=false` turns this off.
+- **Failure reasons:** `FAILED` also takes `customerStatus: "SECURITY_REFUSED"` (security refused entry).
+- **Everything else:** offers, handover code, cash / UPI, photos and earnings work as in §3–§5.
+
+## 9. Delivez One jobs (Courier, Forget Something, Return Pickup)
+
+Customers book and pay in the Delivez One app. The booking comes to the rider fleet by itself, and the rider's steps are sent back to the customer's tracking. There is no shop:
+- the rider **confirms the pickup** with the code the sender reads out, a photo, and that service's checks;
+- the rider **delivers** with the code the receiver reads out.
+
+**Offer and task:**
+- `source: "ONE"`, `service` (`COURIER` · `FORGOT_SOMETHING` · `RETURN_PICKUP`), `module`, `bookingNumber`.
+- `pickup` and `drop` each give name, phone, address, `instructions`, lat and lng.
+- What is carried: `parcels` (courier), `items` (forget something / return pickup), `gift`, `authorizedContact`, `returnRef`.
+- `proof.pickup`: what the pickup needs.
+- `proof.handoverModes` and `proof.rules`: what the drop needs.
+- `pickupCheck`: the pickup record, once done.
+
+**Steps** (`POST /rider/tasks/:id/status`): `EN_ROUTE_TO_PICKUP` → `ARRIVED_AT_PICKUP` (within 500 m) → **`POST /rider/tasks/:id/one-pickup`** → `EN_ROUTE_TO_DROP` → `ARRIVED_AT_DROP` → `DELIVERED` / `FAILED`.
+
+**Pickup:** `POST /rider/tasks/:id/one-pickup`
+
+```json
+{ "code": "4821", "photoKey": "<fileKey from POST /rider/tasks/:id/proof/presign>",
+  "parcels": [{ "index": 0, "condition": "OK", "weightKg": 1.2 }],
+  "items": [{ "index": 0, "status": "OK", "serial": "SN123" }],
+  "handedOverBy": "Reception", "returnRef": "RET-12345", "note": "optional" }
+```
+
+| Service | Needed besides `code` + `photoKey` |
+|---|---|
+| Courier | every parcel in `parcels` (`OK` / `DAMAGED`). A damaged parcel is refused: report `FAILED`. A weight above booked + 20 % + 0.5 kg is refused. |
+| Forget Something | `handedOverBy`, every item (`OK` / `MISSING` / `DAMAGED`). A missing item is refused. `serial` for electronics (`serialRequired`). |
+| Return Pickup | `returnRef` matching the booking's Return ID / AWB (spaces and dashes ignored), every item. |
+
+Errors:
+- `422 OTP_INCORRECT` (`details.attemptsLeft`); `429 OTP_TOO_MANY_ATTEMPTS` after 5 wrong codes (call support).
+- `422 PICKUP_CHECK_INCOMPLETE` (the message says what's missing).
+- `409 NOT_AT_PICKUP`, `409 BOOKING_CANCELLED`.
+
+**Delivering:** `DELIVERED` with `otp` = the receiver's code, plus:
+- **Cash jobs:** `cashCollected: true` + `codMode` (`CASH` / `UPI` + `codReference`).
+- **Contactless** (`otp` + `proofPhotoKey`): prepaid, not fragile.
+- **Safe drop** (`proofPhotoKey` + `safeDropPlace`): only when the booking allows it.
+- **Surprise gift:** no code. Send `proofPhotoKey` + `receivedBy` (the receiver's name).
+- Returns, cash jobs and fragile parcels are always handed over **in person**.
+
+**Failing:** `FAILED` with `code` and/or `reason` (+ `customerStatus`). Before pickup it counts as a failed pickup; after, as a failed delivery. Ops then decide what happens to the parcel.
+
+**Cancelled by the customer:** possible until pickup. The offer disappears, and the task becomes `CANCELLED` (`409 BOOKING_CANCELLED` on further steps).
+
+How Delivez One sends bookings and gets updates back is described in [DELIVEZ_ONE_BRIDGE.md](DELIVEZ_ONE_BRIDGE.md).
+
+## 10. Live updates (websocket)
+
+**Socket.IO** (client v4) on the API host. It uses the same login token as the REST API, and only the default namespace and path.
+
+| | |
+|---|---|
+| URL | `https://dispatch.delivez.com` (path `/socket.io`; transport `websocket`) |
+| Login | `auth: { token: "<accessToken>" }` in the handshake. An expired or bad token gets `error { code: "AUTH_REQUIRED" }` and the server disconnects: refresh the token (`POST /auth/refresh`) and connect again. |
+| Rooms | Joined automatically: `user:<userId>` and `rider:<riderId>`. Nothing to join by hand. |
+
+```dart
+// socket_io_client (Flutter)
+final socket = IO.io('https://dispatch.delivez.com', IO.OptionBuilder()
+    .setTransports(['websocket'])
+    .setAuth({'token': accessToken})
+    .enableReconnection()
+    .build());
+socket.on('rider.offer', (e) => showOffer(e['data']));          // new job offer
+socket.on('rider.task_updated', (e) => refreshTask(e['data']));   // a job you hold changed
+socket.on('error', (e) { if (e['code'] == 'AUTH_REQUIRED') reconnectWithFreshToken(); });
+```
+
+**Events:**
+
+| Event | `data` | What the app does |
+|---|---|---|
+| `rider.offer` | `{ offerId, taskId, orderNumber, store, expiresAt, distanceKm }` | Show the offer at once, then `GET /rider/offers/current` for the full card (Delivez One: `orderNumber` is the booking number, `store` is the sender). |
+| `rider.task_updated` | `{ taskId, orderId, source, status, cause, action, stillYours }` | `GET /rider/tasks/:taskId` and redraw it. If `stillYours` is `false`, ops took the job off you: remove it from the screen. |
+
+`rider.task_updated` comes for every change to a job you hold:
+- the shop marked it ready or handed it over (`status: PICKED_UP`);
+- your own steps;
+- the customer or ops cancelled (`CANCELLED`);
+- ops assigned, changed or removed the driver (`action: ASSIGN` / `REASSIGN` / `UNASSIGN`);
+- a Delivez One booking was cancelled.
+
+The socket only says that something changed. Always reload the job from the REST API.
+
+Keep the GPS ping (`POST /rider/location`, every `gpsEverySeconds`) running while online: it also returns the live offer, so nothing is missed if the socket drops.

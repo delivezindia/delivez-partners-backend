@@ -46,6 +46,10 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit, OnMod
       const claims = this.tokens.verifyAccess(token);
       (client.data as ClientData).claims = claims;
       void client.join(`user:${claims.sub}`);
+      // Riders also get rider:<riderId>: every change to a job they hold (rider.task_updated).
+      if (claims.app === 'RIDER') {
+        void this.prisma.rider.findUnique({ where: { userId: claims.sub }, select: { id: true } }).then((r) => r && client.join(`rider:${r.id}`)).catch(() => undefined);
+      }
     } catch {
       client.emit('error', { code: 'AUTH_REQUIRED' });
       client.disconnect(true);
@@ -76,6 +80,26 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit, OnMod
     return { ok: false, room, error: 'ROOM_ACCESS_DENIED' };
   }
 
+  /**
+   * The rider holding a delivery (and one just taken off it) gets a short "this job changed" signal, so the app
+   * refetches GET /rider/tasks/:id — e.g. the shop handed over, the order or Delivez One booking was cancelled,
+   * ops assigned / changed / removed the driver.
+   */
+  private async toRiders(event: DomainEvent) {
+    if (event.type === 'rider.offer') return;
+    const d = event.data as { taskId?: string; orderId?: string; riderId?: string | null; previousRiderId?: string | null; status?: string; to?: string; action?: string };
+    if (!d.taskId && !d.orderId) return;
+    const task = await this.prisma.deliveryTask.findFirst({ where: d.taskId ? { id: d.taskId } : { orderId: d.orderId }, select: { id: true, riderId: true, status: true, orderId: true, source: true } });
+    if (!task) return;
+    const riders = new Set([task.riderId, d.riderId, d.previousRiderId].filter((x): x is string => !!x));
+    if (!riders.size) return;
+    const signal = { id: event.id, type: 'rider.task_updated', occurredAt: event.occurredAt, data: { taskId: task.id, orderId: task.orderId, source: task.source, status: task.status, cause: event.type, action: d.action ?? null } };
+    for (const rid of riders) {
+      const data = { ...signal.data, stillYours: task.riderId === rid };
+      this.server.to(`rider:${rid}`).emit('rider.task_updated', { ...signal, data });
+    }
+  }
+
   @SubscribeMessage('leave')
   async leave(@ConnectedSocket() client: Socket, @MessageBody() body: { room?: string }) {
     if (body?.room) await client.leave(body.room);
@@ -83,6 +107,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit, OnMod
   }
 
   private route(event: DomainEvent) {
+    void this.toRiders(event).catch((e) => this.logger.warn(`rider event not routed: ${(e as Error).message}`));
     const data = event.data as { storeId?: string; orderId?: string; bookingId?: string; userId?: string };
     const rooms = [data.storeId && `store:${data.storeId}`, data.userId && `user:${data.userId}`].filter(Boolean) as string[];
     if (rooms.length) this.server.to(rooms).emit(event.type, event);
