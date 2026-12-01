@@ -108,6 +108,8 @@ export class RiderWorkService {
     return {
       online: r.isOnline,
       paused: !!r.pausedAt,
+      /** The app module ops assigned (ops can switch it; only this module's jobs are offered). */
+      module: r.assignedModule,
       /** Why no new jobs are coming right now (null = you're receiving jobs). */
       notReceivingJobsBecause: active >= cfg.maxActive ? `Carrying ${active} — finish one first` : blocked,
       activeDeliveries: active,

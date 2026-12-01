@@ -3,6 +3,7 @@ import type { Prisma, RiderApplicationStatus } from '@delivez/db';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ApiError } from '../../common/api-exception.filter';
 import { AuditService } from '../../events/audit.service';
+import { EventBus } from '../../events/event-bus.service';
 import { StorageService } from '../files/storage.service';
 import { AuthService } from '../identity/auth.service';
 import type { AdminContext } from '../admin/admin.guard';
@@ -38,6 +39,7 @@ export class AdminRidersService {
     private readonly storage: StorageService,
     private readonly audit: AuditService,
     private readonly auth: AuthService,
+    private readonly events: EventBus,
   ) {}
 
   /** City-scoped admins see applications of their cities (and ones whose pincode is in no city yet). */
@@ -87,6 +89,8 @@ export class AdminRidersService {
           pincode: p.pincode ?? null,
           cityId: a.cityId,
           tier: w.tier ?? null,
+          module: a.rider.assignedModule,
+          hub: a.rider.hubName,
           vehicleProvider: v.vehicleProvider ?? null,
           vehicleCategory: v.vehicleCategory ?? null,
           vehicleRegistration: v.vehicleRegNumber ?? null,
@@ -173,6 +177,29 @@ export class AdminRidersService {
     const sessions = await this.auth.revokeAll(r.userId, 'RIDER', { actorUserId: admin.userId, actorType: 'ADMIN', ip });
     await this.audit.log({ actorUserId: admin.userId, actorType: 'ADMIN', entity: 'Rider', entityId: riderId, action: 'STATUS_CHANGE', before: { status: r.status }, after: { status: 'SUSPENDED', reason, sessionsEnded: sessions }, ip });
     return { riderId, status: 'SUSPENDED', sessionsEnded: sessions };
+  }
+
+  /**
+   * Moves an approved rider to another app module (ops dashboard). From now on only that module's jobs are offered
+   * to them; a job offer of the old module still open is withdrawn (it goes to the next rider). A delivery they are
+   * already carrying is finished as usual. The rider app is told over the websocket (rider.module_changed).
+   */
+  async switchModule(admin: AdminContext, riderId: string, body: { module: AgentModule; hub?: string }, ip?: string) {
+    const r = await this.rider(admin, riderId);
+    if (r.status !== 'ACTIVE') throw new ApiError(HttpStatus.CONFLICT, 'RIDER_NOT_ACTIVE', r.status === 'SUSPENDED' ? 'Reinstate this rider before changing their module' : 'Approve this rider before changing their module');
+    const previous = r.assignedModule;
+    const hub = body.hub === undefined ? r.hubName : body.hub.trim() || null;
+    const activeWhere: Prisma.DeliveryTaskWhereInput = { riderId, status: { in: [...BUSY] } };
+    if (previous === body.module && hub === r.hubName) return { riderId, module: body.module, previousModule: previous, hub, offersWithdrawn: 0, activeTasks: await this.prisma.deliveryTask.count({ where: activeWhere }) };
+    const out = await this.prisma.$transaction(async (tx) => {
+      await tx.rider.update({ where: { id: riderId }, data: { assignedModule: body.module, hubName: hub } });
+      const withdrawn = previous === body.module ? 0 : (await tx.deliveryOffer.updateMany({ where: { riderId, status: 'OFFERED' }, data: { status: 'CANCELLED', respondedAt: new Date(), reason: 'NO_LONGER_VALID' } })).count;
+      const activeTasks = await tx.deliveryTask.count({ where: activeWhere });
+      await this.audit.log({ actorUserId: admin.userId, actorType: 'ADMIN', entity: 'Rider', entityId: riderId, action: 'UPDATE', before: { module: previous, hub: r.hubName }, after: { module: body.module, hub, offersWithdrawn: withdrawn }, ip }, tx);
+      await this.events.publish(tx, { type: 'rider.module_changed', data: { userId: r.userId, riderId, module: body.module, previousModule: previous, hub }, actor: { type: 'ADMIN', userId: admin.userId, role: admin.role } });
+      return { withdrawn, activeTasks };
+    });
+    return { riderId, module: body.module, previousModule: previous, hub, offersWithdrawn: out.withdrawn, activeTasks: out.activeTasks };
   }
 
   async reinstate(admin: AdminContext, riderId: string, ip?: string) {

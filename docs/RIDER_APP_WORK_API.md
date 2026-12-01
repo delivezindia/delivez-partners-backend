@@ -96,6 +96,10 @@ it is also refused with `409 PUNCH_IN_REQUIRED` before punching in (`punchInRequ
 
 ## 3. Job offers (Quick Commerce "Orders → offers")
 
+**Jobs follow the rider's module.** A rider is approved for one app module (`food`, `quickCommerce`, `localBazaar`, `personalCourier`, `forgetSomething`, `returnPickup`, `airportLuggage`, `confidential` …) and is only offered that module's jobs. The current module is in `GET /rider/duty` (`module`) and `GET /rider/me` (`account.module`).
+
+Ops can move a rider to another module at any time from the dashboard (rider → **Switch module**), or with `POST /admin/riders/:riderId/module` `{ "module": "personalCourier", "hub": "optional" }`. An offer still open for the old module is withdrawn (it goes to the next rider); a delivery the rider is carrying is finished as usual. The app gets `rider.module_changed` on the websocket (`data.module`) and should refetch `/rider/me`.
+
 | Call | |
 |---|---|
 | `GET /rider/offers/current` | `{ offer }` or `{ offer: null }`. One offer at a time, for `offerSeconds` (`secondsLeft`). Fields: `id, expiresAt, secondsLeft, distanceToPickupKm, etaToPickupMin, pickup{name, area, lat, lng}, drop{area}, tripKm, cashToCollect, items (count), readyAt, payoutEstimate, vertical, orderValue, promisedAt, priority`. |

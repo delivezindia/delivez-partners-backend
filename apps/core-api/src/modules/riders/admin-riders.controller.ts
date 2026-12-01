@@ -16,6 +16,10 @@ const listQuery = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 const reasonSchema = z.object({ reason: z.string().trim().min(5, 'Tell the rider what to fix (5+ characters)').max(500) });
+const moduleSchema = z.object({
+  module: z.enum(AGENT_MODULES, { errorMap: () => ({ message: 'Unknown module' }) }).describe('The app module the rider works in from now on (only its jobs are offered)'),
+  hub: z.string().trim().max(80).optional().describe('New hub name; omit to keep the current one'),
+});
 const approveSchema = z.object({
   cityId: z.string().uuid().optional(),
   module: z.enum(AGENT_MODULES, { errorMap: () => ({ message: 'Unknown module' }) }).optional().describe('App module the rider works in; default: the module of their first chosen service'),
@@ -96,6 +100,14 @@ export class AdminRidersController {
   @HttpCode(200)
   suspend(@Param('riderId', ParseUUIDPipe) riderId: string, @Body(new ZodValidationPipe(reasonSchema)) body: z.infer<typeof reasonSchema>, @CurrentAdmin() admin: AdminContext, @Req() req: ApiRequest) {
     return this.riders.suspend(admin, riderId, body.reason, req.ip);
+  }
+
+  /** Switch an approved rider to another module. Open offers of the old module are withdrawn; a delivery in progress continues. */
+  @AdminRoles(...ROLES.MANAGE_RIDERS)
+  @Post(':riderId/module')
+  @HttpCode(200)
+  switchModule(@Param('riderId', ParseUUIDPipe) riderId: string, @Body(new ZodValidationPipe(moduleSchema)) body: z.infer<typeof moduleSchema>, @CurrentAdmin() admin: AdminContext, @Req() req: ApiRequest) {
+    return this.riders.switchModule(admin, riderId, body, req.ip);
   }
 
   @AdminRoles(...ROLES.MANAGE_RIDERS)

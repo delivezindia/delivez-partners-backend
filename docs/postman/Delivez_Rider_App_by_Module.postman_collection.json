@@ -1491,6 +1491,128 @@
               ]
             }
           }
+        },
+        {
+          "name": "Ops: switch the rider to personalCourier (Delivez One)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('module switched', () => pm.expect(pm.response.json().module).to.eql(JSON.parse(pm.request.body.raw).module));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"module\": \"personalCourier\",\n  \"hub\": \"Indiranagar hub\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/riders/{{riderId}}/module",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "riders",
+                "{{riderId}}",
+                "module"
+              ]
+            },
+            "description": "Ops: move an approved rider to another module. From then on only that module's jobs are offered; an open offer of the old module is withdrawn (offersWithdrawn), a delivery in progress continues (activeTasks). The rider app gets rider.module_changed on the websocket.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ops: switch the rider to food (Delivez Now)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('module switched', () => pm.expect(pm.response.json().module).to.eql(JSON.parse(pm.request.body.raw).module));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"module\": \"food\",\n  \"hub\": \"Indiranagar hub\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/riders/{{riderId}}/module",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "riders",
+                "{{riderId}}",
+                "module"
+              ]
+            },
+            "description": "Ops: move an approved rider to another module. From then on only that module's jobs are offered; an open offer of the old module is withdrawn (offersWithdrawn), a delivery in progress continues (activeTasks). The rider app gets rider.module_changed on the websocket.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
         }
       ]
     },
