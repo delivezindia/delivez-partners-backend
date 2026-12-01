@@ -22,7 +22,7 @@ const place = z.object({
 });
 const code = z.string().regex(/^\d{4,6}$/);
 const intakeSchema = z.object({
-  service: z.enum(ONE_SERVICES).describe('COURIER · FORGOT_SOMETHING · RETURN_PICKUP'),
+  service: z.enum(ONE_SERVICES).describe('COURIER · FORGOT_SOMETHING · RETURN_PICKUP · AIRPORT_LUGGAGE · CONFIDENTIAL'),
   bookingId: z.string().trim().min(3).max(64).describe('The booking id in Delivez One (sending it again returns the same job)'),
   bookingNumber: z.string().trim().min(3).max(40),
   customerName: z.string().trim().max(80).optional(),
@@ -42,6 +42,11 @@ const intakeSchema = z.object({
       returnRef: z.string().trim().max(60).optional(),
       returnType: z.string().trim().max(40).optional(),
       destinationType: z.string().trim().max(40).optional(),
+      bags: z.array(z.object({ type: z.string().max(40).optional(), size: z.string().max(30).optional(), weightKg: z.number().min(0).max(100).optional(), fragile: z.boolean().optional(), description: z.string().max(200).optional() })).max(30).optional(),
+      flight: z.object({ number: z.string().max(20).optional(), airline: z.string().max(60).optional(), time: z.string().max(40).optional(), airport: z.string().max(120).optional(), terminal: z.string().max(40).optional(), kind: z.string().max(20).optional() }).optional(),
+      luggageService: z.string().max(60).optional(),
+      envelope: z.object({ documentType: z.string().max(40).optional(), size: z.string().max(30).optional(), pages: z.number().int().min(0).max(5000).optional(), containsOriginals: z.boolean().optional(), securityLevel: z.string().max(40).optional() }).optional(),
+      recipient: z.object({ name: z.string().max(80).optional(), designation: z.string().max(80).optional(), organisation: z.string().max(120).optional(), idRequired: z.boolean().optional() }).optional(),
       contactlessAllowed: z.boolean().optional(),
       safeDropAllowed: z.boolean().optional(),
     })
@@ -74,7 +79,7 @@ export class OneIntegrationController {
   constructor(private readonly one: OneJobsService) {}
 
   private service(s: string): OneService {
-    if (!(ONE_SERVICES as readonly string[]).includes(s)) throw new ApiError(HttpStatus.BAD_REQUEST, 'UNKNOWN_SERVICE', 'service: COURIER · FORGOT_SOMETHING · RETURN_PICKUP');
+    if (!(ONE_SERVICES as readonly string[]).includes(s)) throw new ApiError(HttpStatus.BAD_REQUEST, 'UNKNOWN_SERVICE', 'service: COURIER · FORGOT_SOMETHING · RETURN_PICKUP · AIRPORT_LUGGAGE · CONFIDENTIAL');
     return s as OneService;
   }
 

@@ -71,3 +71,18 @@ Updates the fleet couldn't deliver are retried: 15 s, 30 s, 1 min, and so on, up
 |---|---|
 | Rider fleet | `20261130090000_delivez_one_jobs`: `one_jobs`, `one_callbacks` |
 | Delivez One | `20261130090000_rider_fleet_bridge`: `rider_dispatch_links`, `rider_bridge_events`, and `DELIVERY_FAILED` in the courier, forget-something and return-pickup status lists |
+
+## Airport Luggage and Confidential
+
+| | Airport Luggage (Luggage Go) | Confidential (Vault Doc) |
+|---|---|---|
+| Sent when | `status = BOOKING_CONFIRMED` and paid (`paymentStatus = PAID`), or cash to the agent (`CASH` — the rider is told to collect it at pickup) | `status = CONFIRMED` and paid / not required, or pay on delivery (the rider collects it) |
+| Codes | the booking's `pickupOtp` / `deliveryOtp` | `rider_data.codes` (shown to the customer on `GET /confidential-courier/bookings/:id` as `handoverCodes`) |
+| No map pin | the address is geocoded once and saved on the booking | the same, on the booking address |
+| Rider module | `airportLuggage` | `confidential` |
+| Pickup | every bag tagged + sealed, weights checked | envelope sealed, seal number recorded |
+| Drop | every tag scanned, seals intact, receiver's name + photo | same seal, recipient's photo ID (type + last 4), name + photo |
+| Statuses | AGENT_ASSIGNED · PICKUP_IN_PROGRESS · LUGGAGE_PICKED · IN_TRANSIT · OUT_FOR_DELIVERY · DELIVERED · DELIVERY_FAILED | PICKUP_ASSIGNED · PICKED_UP · IN_TRANSIT · DELIVERED · DELIVERY_FAILED (the Vault Doc booking follows in lowercase) |
+| Tracking / POD | `driverDetails`, `currentMilestoneIndex` with real milestone times, `podData` (pickup tags, receiver, photo, bag scan) | `rider_data` → the tracking page's executive and seal number, the POD page's seal, executive, receiver, ID type and photos |
+
+Database (Delivez One): migration `20261201100000_rider_bridge_luggage_confidential` adds `DELIVERY_FAILED` to the confidential statuses and the `rider_data` column. Core API: migration `20261201090000_one_luggage_confidential` adds the two services.

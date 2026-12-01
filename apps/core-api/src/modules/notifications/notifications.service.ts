@@ -207,6 +207,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       }
       case 'delivery.task_updated': {
         // The rider's checks at the counter (rider app): wrong / missing items, packaging, food late.
+        if (!d.orderId) return; // Delivez One jobs: no shop to notify
         if (d.action === 'ITEM_ISSUE' || d.action === 'PACKAGING_ISSUE' || d.action === 'PREP_DELAYED') {
           const o = await this.prisma.order.findUnique({ where: { id: d.orderId }, select: { orderNumber: true } });
           if (!o) return;

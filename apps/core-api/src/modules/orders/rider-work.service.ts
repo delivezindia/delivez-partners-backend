@@ -497,7 +497,7 @@ export class RiderWorkService {
     return this.one.pickup(r, t as OneTask, p, userId);
   }
 
-  async step(userId: string, taskId: string, b: { status: RiderStep; otp?: string; cashCollected?: boolean; code?: CancelCode; reason?: string; lat?: number; lng?: number; handoverMode?: HandoverMode; proofPhotoKey?: string; safeDropPlace?: string; codMode?: CodMode; codReference?: string; customerStatus?: CustomerStatus; receivedBy?: string }) {
+  async step(userId: string, taskId: string, b: { status: RiderStep; otp?: string; cashCollected?: boolean; code?: CancelCode; reason?: string; lat?: number; lng?: number; handoverMode?: HandoverMode; proofPhotoKey?: string; safeDropPlace?: string; codMode?: CodMode; codReference?: string; customerStatus?: CustomerStatus; receivedBy?: string; bags?: { tag: string; sealIntact: boolean }[]; sealNumber?: string; idCheck?: { type: string; last4: string } }) {
     const r = await this.rider(userId);
     const t = await this.prisma.deliveryTask.findFirst({ where: { id: taskId, riderId: r.id }, include: TASK_FOR_RIDER });
     if (t?.oneJob) return this.one.step(r, t as OneTask, { ...b, handoverMode: b.handoverMode as OneHandover | undefined }, userId);

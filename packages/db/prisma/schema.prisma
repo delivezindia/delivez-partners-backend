@@ -2664,6 +2664,8 @@ enum OneService {
   COURIER // Personal Courier ("Send It")
   FORGOT_SOMETHING // Forget Something ("Fetch It")
   RETURN_PICKUP // Return Pickup ("Return It")
+  AIRPORT_LUGGAGE // Airport Luggage ("Luggage Go")
+  CONFIDENTIAL // Confidential documents ("Vault Doc")
 }
 
 /// A Delivez One booking handed to the rider fleet (POST /v1/integrations/one/jobs). One delivery task each.

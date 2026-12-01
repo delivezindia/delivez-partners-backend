@@ -122,6 +122,26 @@
     {
       "key": "fileKey",
       "value": ""
+    },
+    {
+      "key": "bagTag1",
+      "value": "DLZ-000101"
+    },
+    {
+      "key": "bagTag2",
+      "value": "DLZ-000102"
+    },
+    {
+      "key": "bagSeal1",
+      "value": "S-1001"
+    },
+    {
+      "key": "bagSeal2",
+      "value": "S-1002"
+    },
+    {
+      "key": "envelopeSeal",
+      "value": "V-2001"
     }
   ],
   "item": [
@@ -7959,7 +7979,1517 @@
       ]
     },
     {
-      "name": "10. End of the day (every module)",
+      "name": "10. Airport Luggage (Delivez One)",
+      "description": "Rider module **airportLuggage** (sign up with service `LUGGAGE_DELIVERY`). Luggage Go bookings: home / hotel ↔ airport. The job lists every bag (`bags`) and the `flight`. At pickup every bag gets a Delivez tag and a seal; at the airport every tag is scanned again. Always in person. Put the passenger’s codes in `pickupCode` / `deliveryCode`, and your tags in `bagTag1`, `bagTag2`, seals in `bagSeal1`, `bagSeal2`.",
+      "item": [
+        {
+          "name": "Job offer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const o = pm.response.json().offer; if (o) { pm.collectionVariables.set('offerId', o.id); console.log(o.vertical, o.pickup.name, '→', o.drop.area, '·', o.secondsLeft + 's left'); } else console.log('no offer right now');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/offers/current",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "offers",
+                "current"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Accept offer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const j = pm.response.json();",
+                  "const t = j.task || j;",
+                  "if (t && t.id) { pm.collectionVariables.set('taskId', t.id); pm.collectionVariables.set('taskLines', JSON.stringify((t.items || []).filter((i) => !i.outOfStock).map((i) => i.lineId))); }",
+                  "if (t && t.next) console.log('next steps allowed:', t.next.join(', '));",
+                  "{ const t = pm.response.json(); const tk = t.task || t; if (tk && tk.handover && tk.handover.code) { pm.collectionVariables.set('handoverCode', tk.handover.code); console.log('handover code for the shop:', tk.handover.code); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/offers/{{offerId}}/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "offers",
+                "{{offerId}}",
+                "accept"
+              ]
+            },
+            "description": "Returns the task. `409 OFFER_EXPIRED` / `OFFER_GONE` / `RIDER_AT_CAPACITY`."
+          }
+        },
+        {
+          "name": "…or decline offer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"TOO_FAR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/offers/{{offerId}}/decline",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "offers",
+                "{{offerId}}",
+                "decline"
+              ]
+            },
+            "description": "reason: TOO_FAR · VEHICLE_ISSUE · ON_BREAK · LOW_BATTERY · UNSAFE_AREA · OTHER"
+          }
+        },
+        {
+          "name": "Deliveries on board (also jobs ops assigned)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const j = pm.response.json();",
+                  "const list = j.items || j.tasks || j;",
+                  "if (Array.isArray(list) && list[0]) { pm.collectionVariables.set('taskId', list[0].id); pm.collectionVariables.set('taskLines', JSON.stringify((list[0].items || []).filter((i) => !i.outOfStock).map((i) => i.lineId))); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks"
+              ]
+            },
+            "description": "Saves the first `taskId`. Use it when ops assigned the job to you (no offer)."
+          }
+        },
+        {
+          "name": "Open the job (sender, receiver, what to carry)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const j = pm.response.json();",
+                  "const t = j.task || j;",
+                  "if (t && t.id) { pm.collectionVariables.set('taskId', t.id); pm.collectionVariables.set('taskLines', JSON.stringify((t.items || []).filter((i) => !i.outOfStock).map((i) => i.lineId))); }",
+                  "if (t && t.next) console.log('next steps allowed:', t.next.join(', '));",
+                  "{ const t = pm.response.json(); const tk = t.task || t; if (tk && tk.handover && tk.handover.code) { pm.collectionVariables.set('handoverCode', tk.handover.code); console.log('handover code for the shop:', tk.handover.code); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "description": "task.service = RETURN_PICKUP. task.proof.pickup says what the pickup needs; task.proof.rules what the drop needs."
+          }
+        },
+        {
+          "name": "On the way to the pickup",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const t = pm.response.json(); if (t.next) console.log('next:', t.next.join(', '));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"EN_ROUTE_TO_PICKUP\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}",
+                "status"
+              ]
+            }
+          }
+        },
+        {
+          "name": "At the pickup point",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const t = pm.response.json(); if (t.next) console.log('next:', t.next.join(', '));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ARRIVED_AT_PICKUP\",\n  \"lat\": {{shopLat}},\n  \"lng\": {{shopLng}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}",
+                "status"
+              ]
+            },
+            "description": "Within 500 m of task.pickup (shopLat / shopLng in the environment)."
+          }
+        },
+        {
+          "name": "Pickup photo: upload link",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const j = pm.response.json();",
+                  "const base = pm.environment.get('baseUrl') || pm.collectionVariables.get('baseUrl');",
+                  "pm.collectionVariables.set('uploadUrl', j.uploadUrl.startsWith('http') ? j.uploadUrl : base + j.uploadUrl);",
+                  "pm.collectionVariables.set('proofKey', j.fileKey);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentType\": \"image/png\",\n  \"size\": {{photoSize}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}/proof/presign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}",
+                "proof",
+                "presign"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Pickup photo: upload (pick it in Body → binary)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201/204', () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "image/png"
+              }
+            ],
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": "TEST-PHOTO.png"
+              }
+            },
+            "url": {
+              "raw": "{{uploadUrl}}",
+              "host": [
+                "{{uploadUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Pick the photo in Body → binary (Content-Type must match the presign: image/png here). The link is valid 15 minutes."
+          }
+        },
+        {
+          "name": "Confirm the pickup (passenger’s code + photo + every bag tagged and sealed)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const t = pm.response.json(); if (t.next) console.log('status', t.status, '· next:', t.next.join(', '));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{pickupCode}}\",\n  \"photoKey\": \"{{proofKey}}\",\n  \"handedOverBy\": \"Passenger name\",\n  \"bags\": [\n    {\n      \"index\": 0,\n      \"tag\": \"{{bagTag1}}\",\n      \"sealNumber\": \"{{bagSeal1}}\",\n      \"condition\": \"OK\",\n      \"weightKg\": 15\n    },\n    {\n      \"index\": 1,\n      \"tag\": \"{{bagTag2}}\",\n      \"sealNumber\": \"{{bagSeal2}}\",\n      \"condition\": \"DAMAGED\",\n      \"note\": \"Scuffed corner, wheel ok\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}/one-pickup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}",
+                "one-pickup"
+              ]
+            },
+            "description": "Put the code the sender reads out in `pickupCode`. The Return ID / AWB on the label (must match task.returnRef) and every item of task.items. Wrong code: 422 OTP_INCORRECT (5 tries)."
+          }
+        },
+        {
+          "name": "On the way to the receiver",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const t = pm.response.json(); if (t.next) console.log('next:', t.next.join(', '));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"EN_ROUTE_TO_DROP\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}",
+                "status"
+              ]
+            },
+            "description": "Only after the shop confirmed the pickup with your handover code."
+          }
+        },
+        {
+          "name": "At the receiver",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const t = pm.response.json(); if (t.next) console.log('next:', t.next.join(', '));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ARRIVED_AT_DROP\",\n  \"lat\": {{dropLat}},\n  \"lng\": {{dropLng}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}",
+                "status"
+              ]
+            },
+            "description": "Within 500 m of the customer (`409 NOT_AT_DROP`)."
+          }
+        },
+        {
+          "name": "Handover photo: upload link",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const j = pm.response.json();",
+                  "const base = pm.environment.get('baseUrl') || pm.collectionVariables.get('baseUrl');",
+                  "pm.collectionVariables.set('uploadUrl', j.uploadUrl.startsWith('http') ? j.uploadUrl : base + j.uploadUrl);",
+                  "pm.collectionVariables.set('proofKey', j.fileKey);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentType\": \"image/png\",\n  \"size\": {{photoSize}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}/proof/presign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}",
+                "proof",
+                "presign"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Handover photo: upload (pick it in Body → binary)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201/204', () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "image/png"
+              }
+            ],
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": "TEST-PHOTO.png"
+              }
+            },
+            "url": {
+              "raw": "{{uploadUrl}}",
+              "host": [
+                "{{uploadUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Pick the photo in Body → binary (Content-Type must match the presign: image/png here). The link is valid 15 minutes."
+          }
+        },
+        {
+          "name": "Delivered — every bag tag scanned, seals intact (receiver’s code + photo + name)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const t = pm.response.json(); if (t.next) console.log('next:', t.next.join(', '));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DELIVERED\",\n  \"handoverMode\": \"IN_PERSON\",\n  \"otp\": \"{{deliveryCode}}\",\n  \"proofPhotoKey\": \"{{proofKey}}\",\n  \"receivedBy\": \"Passenger name\",\n  \"bags\": [\n    {\n      \"tag\": \"{{bagTag1}}\",\n      \"sealIntact\": true\n    },\n    {\n      \"tag\": \"{{bagTag2}}\",\n      \"sealIntact\": true\n    }\n  ],\n  \"lat\": {{dropLat}},\n  \"lng\": {{dropLng}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}",
+                "status"
+              ]
+            },
+            "description": "Put the code the receiver reads out in `deliveryCode`."
+          }
+        },
+        {
+          "name": "Failed (pickup or delivery)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const t = pm.response.json(); if (t.next) console.log('next:', t.next.join(', '));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"FAILED\",\n  \"code\": \"FAIL_CUSTOMER_UNAVAILABLE\",\n  \"customerStatus\": \"NOT_ANSWERING\",\n  \"reason\": \"Passenger not at the terminal, 3 calls\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}",
+                "status"
+              ]
+            },
+            "description": "customerStatus: NOT_ANSWERING · ASKED_TO_COME_LATER · REFUSED · ADDRESS_NOT_FOUND · REACHABLE_WAITING"
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Confidential (Delivez One)",
+      "description": "Rider module **confidential** (sign up with service `CONFIDENTIAL_DELIVERY`). Vault Doc bookings: sealed documents. The job gives the `envelope` and the `recipient`. At pickup you seal the envelope in front of the sender and record the seal number; at the drop the seal must match and you check the recipient’s photo ID (type + last 4). Always in person; pay-on-delivery bookings have cash to collect. Put the seal in `envelopeSeal`.",
+      "item": [
+        {
+          "name": "Job offer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const o = pm.response.json().offer; if (o) { pm.collectionVariables.set('offerId', o.id); console.log(o.vertical, o.pickup.name, '→', o.drop.area, '·', o.secondsLeft + 's left'); } else console.log('no offer right now');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/offers/current",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "offers",
+                "current"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Accept offer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const j = pm.response.json();",
+                  "const t = j.task || j;",
+                  "if (t && t.id) { pm.collectionVariables.set('taskId', t.id); pm.collectionVariables.set('taskLines', JSON.stringify((t.items || []).filter((i) => !i.outOfStock).map((i) => i.lineId))); }",
+                  "if (t && t.next) console.log('next steps allowed:', t.next.join(', '));",
+                  "{ const t = pm.response.json(); const tk = t.task || t; if (tk && tk.handover && tk.handover.code) { pm.collectionVariables.set('handoverCode', tk.handover.code); console.log('handover code for the shop:', tk.handover.code); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/offers/{{offerId}}/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "offers",
+                "{{offerId}}",
+                "accept"
+              ]
+            },
+            "description": "Returns the task. `409 OFFER_EXPIRED` / `OFFER_GONE` / `RIDER_AT_CAPACITY`."
+          }
+        },
+        {
+          "name": "…or decline offer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"TOO_FAR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/offers/{{offerId}}/decline",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "offers",
+                "{{offerId}}",
+                "decline"
+              ]
+            },
+            "description": "reason: TOO_FAR · VEHICLE_ISSUE · ON_BREAK · LOW_BATTERY · UNSAFE_AREA · OTHER"
+          }
+        },
+        {
+          "name": "Deliveries on board (also jobs ops assigned)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const j = pm.response.json();",
+                  "const list = j.items || j.tasks || j;",
+                  "if (Array.isArray(list) && list[0]) { pm.collectionVariables.set('taskId', list[0].id); pm.collectionVariables.set('taskLines', JSON.stringify((list[0].items || []).filter((i) => !i.outOfStock).map((i) => i.lineId))); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks"
+              ]
+            },
+            "description": "Saves the first `taskId`. Use it when ops assigned the job to you (no offer)."
+          }
+        },
+        {
+          "name": "Open the job (sender, receiver, what to carry)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const j = pm.response.json();",
+                  "const t = j.task || j;",
+                  "if (t && t.id) { pm.collectionVariables.set('taskId', t.id); pm.collectionVariables.set('taskLines', JSON.stringify((t.items || []).filter((i) => !i.outOfStock).map((i) => i.lineId))); }",
+                  "if (t && t.next) console.log('next steps allowed:', t.next.join(', '));",
+                  "{ const t = pm.response.json(); const tk = t.task || t; if (tk && tk.handover && tk.handover.code) { pm.collectionVariables.set('handoverCode', tk.handover.code); console.log('handover code for the shop:', tk.handover.code); } }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "description": "task.service = RETURN_PICKUP. task.proof.pickup says what the pickup needs; task.proof.rules what the drop needs."
+          }
+        },
+        {
+          "name": "On the way to the pickup",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const t = pm.response.json(); if (t.next) console.log('next:', t.next.join(', '));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"EN_ROUTE_TO_PICKUP\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}",
+                "status"
+              ]
+            }
+          }
+        },
+        {
+          "name": "At the pickup point",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const t = pm.response.json(); if (t.next) console.log('next:', t.next.join(', '));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ARRIVED_AT_PICKUP\",\n  \"lat\": {{shopLat}},\n  \"lng\": {{shopLng}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}",
+                "status"
+              ]
+            },
+            "description": "Within 500 m of task.pickup (shopLat / shopLng in the environment)."
+          }
+        },
+        {
+          "name": "Pickup photo: upload link",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const j = pm.response.json();",
+                  "const base = pm.environment.get('baseUrl') || pm.collectionVariables.get('baseUrl');",
+                  "pm.collectionVariables.set('uploadUrl', j.uploadUrl.startsWith('http') ? j.uploadUrl : base + j.uploadUrl);",
+                  "pm.collectionVariables.set('proofKey', j.fileKey);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentType\": \"image/png\",\n  \"size\": {{photoSize}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}/proof/presign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}",
+                "proof",
+                "presign"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Pickup photo: upload (pick it in Body → binary)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201/204', () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "image/png"
+              }
+            ],
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": "TEST-PHOTO.png"
+              }
+            },
+            "url": {
+              "raw": "{{uploadUrl}}",
+              "host": [
+                "{{uploadUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Pick the photo in Body → binary (Content-Type must match the presign: image/png here). The link is valid 15 minutes."
+          }
+        },
+        {
+          "name": "Confirm the pickup (sender’s code + photo + sealed envelope)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const t = pm.response.json(); if (t.next) console.log('status', t.status, '· next:', t.next.join(', '));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{pickupCode}}\",\n  \"photoKey\": \"{{proofKey}}\",\n  \"handedOverBy\": \"Legal desk\",\n  \"envelope\": {\n    \"sealNumber\": \"{{envelopeSeal}}\",\n    \"condition\": \"INTACT\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}/one-pickup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}",
+                "one-pickup"
+              ]
+            },
+            "description": "Put the code the sender reads out in `pickupCode`. The Return ID / AWB on the label (must match task.returnRef) and every item of task.items. Wrong code: 422 OTP_INCORRECT (5 tries)."
+          }
+        },
+        {
+          "name": "On the way to the receiver",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const t = pm.response.json(); if (t.next) console.log('next:', t.next.join(', '));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"EN_ROUTE_TO_DROP\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}",
+                "status"
+              ]
+            },
+            "description": "Only after the shop confirmed the pickup with your handover code."
+          }
+        },
+        {
+          "name": "At the receiver",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const t = pm.response.json(); if (t.next) console.log('next:', t.next.join(', '));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ARRIVED_AT_DROP\",\n  \"lat\": {{dropLat}},\n  \"lng\": {{dropLng}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}",
+                "status"
+              ]
+            },
+            "description": "Within 500 m of the customer (`409 NOT_AT_DROP`)."
+          }
+        },
+        {
+          "name": "Handover photo: upload link",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const j = pm.response.json();",
+                  "const base = pm.environment.get('baseUrl') || pm.collectionVariables.get('baseUrl');",
+                  "pm.collectionVariables.set('uploadUrl', j.uploadUrl.startsWith('http') ? j.uploadUrl : base + j.uploadUrl);",
+                  "pm.collectionVariables.set('proofKey', j.fileKey);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentType\": \"image/png\",\n  \"size\": {{photoSize}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}/proof/presign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}",
+                "proof",
+                "presign"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Handover photo: upload (pick it in Body → binary)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201/204', () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "image/png"
+              }
+            ],
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": "TEST-PHOTO.png"
+              }
+            },
+            "url": {
+              "raw": "{{uploadUrl}}",
+              "host": [
+                "{{uploadUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Pick the photo in Body → binary (Content-Type must match the presign: image/png here). The link is valid 15 minutes."
+          }
+        },
+        {
+          "name": "Delivered — same seal, recipient’s photo ID (receiver’s code + photo + name)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const t = pm.response.json(); if (t.next) console.log('next:', t.next.join(', '));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DELIVERED\",\n  \"handoverMode\": \"IN_PERSON\",\n  \"otp\": \"{{deliveryCode}}\",\n  \"proofPhotoKey\": \"{{proofKey}}\",\n  \"receivedBy\": \"Recipient name\",\n  \"sealNumber\": \"{{envelopeSeal}}\",\n  \"idCheck\": {\n    \"type\": \"PAN\",\n    \"last4\": \"123F\"\n  },\n  \"cashCollected\": true,\n  \"codMode\": \"CASH\",\n  \"lat\": {{dropLat}},\n  \"lng\": {{dropLng}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}",
+                "status"
+              ]
+            },
+            "description": "Put the code the receiver reads out in `deliveryCode`."
+          }
+        },
+        {
+          "name": "Failed (pickup or delivery)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200/201', () => pm.expect(pm.response.code).to.be.oneOf([200,201]));",
+                  "const t = pm.response.json(); if (t.next) console.log('next:', t.next.join(', '));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"FAILED\",\n  \"code\": \"FAIL_CUSTOMER_REFUSED\",\n  \"reason\": \"Envelope seal already broken at pickup\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/rider/tasks/{{taskId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rider",
+                "tasks",
+                "{{taskId}}",
+                "status"
+              ]
+            },
+            "description": "customerStatus: NOT_ANSWERING · ASKED_TO_COME_LATER · REFUSED · ADDRESS_NOT_FOUND · REACHABLE_WAITING"
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. End of the day (every module)",
       "description": "",
       "item": [
         {

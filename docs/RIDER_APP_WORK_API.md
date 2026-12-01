@@ -245,19 +245,23 @@ Ops pick the rider's app module when they approve the rider (`module` in `POST /
 - **Failure reasons:** `FAILED` also takes `customerStatus: "SECURITY_REFUSED"` (security refused entry).
 - **Everything else:** offers, handover code, cash / UPI, photos and earnings work as in §3–§5.
 
-## 9. Delivez One jobs (Courier, Forget Something, Return Pickup)
+## 9. Delivez One jobs (Courier, Forget Something, Return Pickup, Airport Luggage, Confidential)
 
 Customers book and pay in the Delivez One app. The booking comes to the rider fleet by itself, and the rider's steps are sent back to the customer's tracking. There is no shop:
 - the rider **confirms the pickup** with the code the sender reads out, a photo, and that service's checks;
 - the rider **delivers** with the code the receiver reads out.
 
 **Offer and task:**
-- `source: "ONE"`, `service` (`COURIER` · `FORGOT_SOMETHING` · `RETURN_PICKUP`), `module`, `bookingNumber`.
+- `source: "ONE"`, `service` (`COURIER` · `FORGOT_SOMETHING` · `RETURN_PICKUP` · `AIRPORT_LUGGAGE` · `CONFIDENTIAL`), `module`, `bookingNumber`.
+- Rider modules: `personalCourier` · `forgetSomething` · `returnPickup` · `airportLuggage` · `confidential`. A rider only gets jobs of the module ops approved them for.
 - `pickup` and `drop` each give name, phone, address, `instructions`, lat and lng.
 - What is carried: `parcels` (courier), `items` (forget something / return pickup), `gift`, `authorizedContact`, `returnRef`.
-- `proof.pickup`: what the pickup needs.
+- Airport Luggage: `bags` (one entry per bag: `index`, `type`, `size`, `weightKg`, `fragile`), `flight` (`number`, `airline`, `time`, `airport`, `terminal`, `kind`), `luggageService`.
+- Confidential: `envelope` (`documentType`, `size`, `pages`, `containsOriginals`, `securityLevel`), `recipient` (`name`, `idRequired`).
+- `proof.pickup`: what the pickup needs (`parcelCheck`, `itemCheck`, `bagCheck`, `envelopeCheck`, `handedOverByRequired`, `returnRefRequired`).
+- `proof.drop`: extra drop checks (`bagScan`, `sealCheck`, `idCheck`).
 - `proof.handoverModes` and `proof.rules`: what the drop needs.
-- `pickupCheck`: the pickup record, once done.
+- `pickupCheck`: the pickup record, once done (`bags` with their tags and seals, `envelope` with its seal: what to check again at the drop).
 
 **Steps** (`POST /rider/tasks/:id/status`): `EN_ROUTE_TO_PICKUP` → `ARRIVED_AT_PICKUP` (within 500 m) → **`POST /rider/tasks/:id/one-pickup`** → `EN_ROUTE_TO_DROP` → `ARRIVED_AT_DROP` → `DELIVERED` / `FAILED`.
 
@@ -267,7 +271,9 @@ Customers book and pay in the Delivez One app. The booking comes to the rider fl
 { "code": "4821", "photoKey": "<fileKey from POST /rider/tasks/:id/proof/presign>",
   "parcels": [{ "index": 0, "condition": "OK", "weightKg": 1.2 }],
   "items": [{ "index": 0, "status": "OK", "serial": "SN123" }],
-  "handedOverBy": "Reception", "returnRef": "RET-12345", "note": "optional" }
+  "handedOverBy": "Reception", "returnRef": "RET-12345", "note": "optional",
+  "bags": [{ "index": 0, "tag": "DLZ-000123", "sealNumber": "S-4471", "condition": "OK", "weightKg": 14.5 }],
+  "envelope": { "sealNumber": "V-88213", "condition": "INTACT" } }
 ```
 
 | Service | Needed besides `code` + `photoKey` |
@@ -275,6 +281,8 @@ Customers book and pay in the Delivez One app. The booking comes to the rider fl
 | Courier | every parcel in `parcels` (`OK` / `DAMAGED`). A damaged parcel is refused: report `FAILED`. A weight above booked + 20 % + 0.5 kg is refused. |
 | Forget Something | `handedOverBy`, every item (`OK` / `MISSING` / `DAMAGED`). A missing item is refused. `serial` for electronics (`serialRequired`). |
 | Return Pickup | `returnRef` matching the booking's Return ID / AWB (spaces and dashes ignored), every item. |
+| Airport Luggage | `handedOverBy` (the passenger), and for **every** bag in `bags`: the Delivez `tag` (4+ characters) and the `sealNumber` (3+) you attach, each used once; `condition` `OK` / `DAMAGED` (+ `note` describing the damage). A bag heavier than booked + 20 % + 1 kg is refused (the passenger updates the booking). An extra bag needs a new booking. |
+| Confidential | `handedOverBy` (who releases the documents) and `envelope.sealNumber` (seal it in front of the sender). `TAMPERED` is refused: report `FAILED` so security calls the sender. |
 
 Errors:
 - `422 OTP_INCORRECT` (`details.attemptsLeft`); `429 OTP_TOO_MANY_ATTEMPTS` after 5 wrong codes (call support).
@@ -286,7 +294,9 @@ Errors:
 - **Contactless** (`otp` + `proofPhotoKey`): prepaid, not fragile.
 - **Safe drop** (`proofPhotoKey` + `safeDropPlace`): only when the booking allows it.
 - **Surprise gift:** no code. Send `proofPhotoKey` + `receivedBy` (the receiver's name).
-- Returns, cash jobs and fragile parcels are always handed over **in person**.
+- **Airport Luggage:** `receivedBy`, `proofPhotoKey` and `bags: [{ "tag": "DLZ-000123", "sealIntact": true }]` — every tag recorded at pickup, each seal intact. A missing bag, an unknown tag or a broken seal is refused (`422 DROP_CHECK_FAILED`): don't hand over, report `FAILED`.
+- **Confidential:** `receivedBy`, `proofPhotoKey`, `sealNumber` (must match the pickup) and `idCheck: { "type": "PAN", "last4": "123F" }` — the recipient's photo ID (`AADHAAR` · `PAN` · `PASSPORT` · `DRIVING_LICENCE` · `VOTER_ID` · `EMPLOYEE_ID` · `OTHER`), unless `recipient.idRequired` is false. Only the type is shown on the customer's proof of delivery.
+- Returns, cash jobs, fragile parcels, luggage and confidential documents are always handed over **in person**.
 
 **Failing:** `FAILED` with `code` and/or `reason` (+ `customerStatus`). Before pickup it counts as a failed pickup; after, as a failed delivery. Ops then decide what happens to the parcel.
 

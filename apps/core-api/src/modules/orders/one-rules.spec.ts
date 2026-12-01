@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { bridgeBlocker, bridgeSignature, callbackDelayMs, dropProof, fourDigits, oneBookingStatus, oneHandoverModes, pickupBlocker, weightOk } from './one-rules';
+import { bagWeightOk, bridgeBlocker, dropBlocker, bridgeSignature, callbackDelayMs, dropProof, fourDigits, oneBookingStatus, oneHandoverModes, pickupBlocker, weightOk } from './one-rules';
 
 describe('Delivez One rules', () => {
   it('courier pickup: photo, every parcel checked, damaged or overweight parcels refused', () => {
@@ -62,5 +62,55 @@ describe('Delivez One rules', () => {
     assert.equal(callbackDelayMs(3), 60_000);
     assert.equal(callbackDelayMs(30), 30 * 60_000);
     assert.equal(fourDigits(() => 0.0042), '0042');
+  });
+  it('Airport Luggage: every bag tagged and sealed at pickup, weights checked', () => {
+    const d = { bags: [{ type: 'suitcase', weightKg: 20 }, { type: 'cabin', weightKg: 7 }] };
+    const base = { code: '1234', photoKey: 'k' };
+    assert.match(pickupBlocker('AIRPORT_LUGGAGE', d, base)!, /passenger/);
+    const ok = { ...base, handedOverBy: 'Asha', bags: [{ index: 0, tag: 'DLZ-0001', sealNumber: 'S-11', condition: 'OK' as const, weightKg: 22 }, { index: 1, tag: 'DLZ-0002', sealNumber: 'S-12', condition: 'OK' as const }] };
+    assert.equal(pickupBlocker('AIRPORT_LUGGAGE', d, ok), null);
+    assert.match(pickupBlocker('AIRPORT_LUGGAGE', d, { ...ok, bags: [ok.bags[0]] })!, /bag 2 of 2/);
+    assert.match(pickupBlocker('AIRPORT_LUGGAGE', d, { ...ok, bags: [ok.bags[0], { ...ok.bags[1], tag: 'dlz-0001' }] })!, /used twice/);
+    assert.match(pickupBlocker('AIRPORT_LUGGAGE', d, { ...ok, bags: [ok.bags[0], { ...ok.bags[1], sealNumber: 'S-11' }] })!, /Seal S-11 is used twice/);
+    assert.match(pickupBlocker('AIRPORT_LUGGAGE', d, { ...ok, bags: [ok.bags[0], { ...ok.bags[1], tag: 'X1' }] })!, /tag to bag 2/);
+    assert.match(pickupBlocker('AIRPORT_LUGGAGE', d, { ...ok, bags: [ok.bags[0], { ...ok.bags[1], condition: 'DAMAGED' }] })!, /damage on bag 2/);
+    assert.equal(pickupBlocker('AIRPORT_LUGGAGE', d, { ...ok, bags: [ok.bags[0], { ...ok.bags[1], condition: 'DAMAGED', note: 'Wheel broken' }] }), null);
+    assert.match(pickupBlocker('AIRPORT_LUGGAGE', d, { ...ok, bags: [{ ...ok.bags[0], weightKg: 26 }, ok.bags[1]] })!, /weighs 26 kg/);
+    assert.match(pickupBlocker('AIRPORT_LUGGAGE', d, { ...ok, bags: [...ok.bags, { index: 2, tag: 'DLZ-0003', sealNumber: 'S-13', condition: 'OK' }] })!, /new booking/);
+    assert.equal(bagWeightOk(10, 13), true);
+    assert.equal(bagWeightOk(10, 13.5), false);
+  });
+
+  it('Airport Luggage: every tag scanned with its seal intact at the drop', () => {
+    const picked = { bags: [{ index: 0, tag: 'DLZ-0001', sealNumber: 'S-11', condition: 'OK' as const }, { index: 1, tag: 'DLZ-0002', sealNumber: 'S-12', condition: 'OK' as const }] };
+    assert.match(dropBlocker('AIRPORT_LUGGAGE', {}, picked, { bags: [{ tag: 'DLZ-0001', sealIntact: true }] })!, /Scan bag DLZ-0002/);
+    assert.match(dropBlocker('AIRPORT_LUGGAGE', {}, picked, { bags: [{ tag: 'dlz-0001', sealIntact: true }, { tag: 'DLZ-0002', sealIntact: false }] })!, /seal on bag DLZ-0002 is broken/);
+    assert.match(dropBlocker('AIRPORT_LUGGAGE', {}, picked, { bags: [{ tag: 'DLZ-0001', sealIntact: true }, { tag: 'DLZ-0002', sealIntact: true }, { tag: 'DLZ-9', sealIntact: true }] })!, /not part of this booking/);
+    assert.equal(dropBlocker('AIRPORT_LUGGAGE', {}, picked, { bags: [{ tag: 'DLZ-0001', sealIntact: true }, { tag: 'DLZ-0002', sealIntact: true }] }), null);
+  });
+
+  it('Confidential: sealed envelope at pickup; same seal and recipient ID at the drop', () => {
+    const base = { code: '1234', photoKey: 'k', handedOverBy: 'Legal desk' };
+    assert.match(pickupBlocker('CONFIDENTIAL', {}, { code: '1234', photoKey: 'k' })!, /releasing/);
+    assert.match(pickupBlocker('CONFIDENTIAL', {}, base)!, /envelope/);
+    assert.match(pickupBlocker('CONFIDENTIAL', {}, { ...base, envelope: { sealNumber: 'V-778', condition: 'TAMPERED' } })!, /tampered/);
+    assert.equal(pickupBlocker('CONFIDENTIAL', {}, { ...base, envelope: { sealNumber: 'V-778', condition: 'INTACT' } }), null);
+    const picked = { envelope: { sealNumber: 'V-778', condition: 'INTACT' as const } };
+    assert.match(dropBlocker('CONFIDENTIAL', {}, picked, {})!, /seal/);
+    assert.match(dropBlocker('CONFIDENTIAL', {}, picked, { sealNumber: 'V-779' })!, /doesn't match/);
+    assert.match(dropBlocker('CONFIDENTIAL', {}, picked, { sealNumber: 'v-778' })!, /photo ID/);
+    assert.match(dropBlocker('CONFIDENTIAL', {}, picked, { sealNumber: 'V-778', idCheck: { type: 'PAN', last4: '12' } })!, /photo ID/);
+    assert.equal(dropBlocker('CONFIDENTIAL', {}, picked, { sealNumber: 'V-778', idCheck: { type: 'PAN', last4: '123F' } }), null);
+    assert.equal(dropBlocker('CONFIDENTIAL', { recipient: { idRequired: false } }, picked, { sealNumber: 'V-778' }), null);
+  });
+
+  it('Airport Luggage and Confidential: in person only, code + photo + name; their own statuses', () => {
+    assert.deepEqual(oneHandoverModes('AIRPORT_LUGGAGE', {}, false), ['IN_PERSON']);
+    assert.deepEqual(oneHandoverModes('CONFIDENTIAL', { contactlessAllowed: true } as never, false), ['IN_PERSON']);
+    assert.deepEqual(dropProof('CONFIDENTIAL', {}, 'IN_PERSON'), { code: true, photo: true, receivedBy: true, place: false });
+    assert.equal(oneBookingStatus('AIRPORT_LUGGAGE', 'PICKED_UP'), 'LUGGAGE_PICKED');
+    assert.equal(oneBookingStatus('AIRPORT_LUGGAGE', 'ARRIVED_AT_DROP'), 'OUT_FOR_DELIVERY');
+    assert.equal(oneBookingStatus('CONFIDENTIAL', 'ASSIGNED'), 'PICKUP_ASSIGNED');
+    assert.equal(oneBookingStatus('CONFIDENTIAL', 'FAILED'), 'DELIVERY_FAILED');
   });
 });

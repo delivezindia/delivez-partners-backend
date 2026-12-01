@@ -20,6 +20,9 @@ import {
   oneBookingStatus,
   oneHandoverModes,
   pickupBlocker,
+  dropBlocker,
+  type OneDrop,
+  type PickedRecord,
   TASK_EVENT,
   type OneDetails,
   type OneHandover,
@@ -185,8 +188,11 @@ export class OneJobsService implements OnModuleInit, OnModuleDestroy {
       tripKm: t.distanceKm,
       cashToCollect: t.codToCollect,
       items: this.count(j.service, d),
-      fragile: !!d.parcels?.some((p) => p.fragile),
+      fragile: !!d.parcels?.some((p) => p.fragile) || !!d.bags?.some((b) => b.fragile),
       gift: !!d.gift,
+      /** Airport Luggage: the flight, so the rider can see the deadline. */
+      flight: d.flight ?? null,
+      bags: d.bags?.length ?? null,
       pickupAt: t.readyAtEstimate,
       payoutEstimate: riderPayout(t),
       vertical: null,
@@ -198,6 +204,8 @@ export class OneJobsService implements OnModuleInit, OnModuleDestroy {
 
   private count(service: OneService, d: OneDetails) {
     if (service === 'COURIER') return Math.max(1, d.parcels?.length ?? 1);
+    if (service === 'AIRPORT_LUGGAGE') return Math.max(1, d.bags?.length ?? 1);
+    if (service === 'CONFIDENTIAL') return 1;
     return Math.max(1, (d.items ?? []).reduce((n, i) => n + (i.qty || 1), 0));
   }
 
@@ -235,6 +243,13 @@ export class OneJobsService implements OnModuleInit, OnModuleDestroy {
       returnRef: d.returnRef ?? null,
       returnType: d.returnType ?? null,
       destinationType: d.destinationType ?? null,
+      /** Airport Luggage: every bag (tag + seal at pickup) and the flight. */
+      bags: (d.bags ?? []).map((b, index) => ({ index, ...b })),
+      flight: d.flight ?? null,
+      luggageService: d.luggageService ?? null,
+      /** Confidential: the envelope and who may receive it. */
+      envelope: d.envelope ?? null,
+      recipient: d.recipient ?? null,
       pickupAt: t.readyAtEstimate,
       tripKm: t.distanceKm,
       assignedAt: t.assignedAt,
@@ -243,11 +258,13 @@ export class OneJobsService implements OnModuleInit, OnModuleDestroy {
       payout: { estimate: riderPayout(t), final: t.riderEarning },
       /** What the pickup and the drop need. */
       proof: {
-        pickup: { codeRequired: true, photoRequired: true, parcelCheck: j.service === 'COURIER', itemCheck: j.service !== 'COURIER', handedOverByRequired: j.service === 'FORGOT_SOMETHING', returnRefRequired: j.service === 'RETURN_PICKUP' && !!d.returnRef },
+        pickup: { codeRequired: true, photoRequired: true, parcelCheck: j.service === 'COURIER', itemCheck: ['FORGOT_SOMETHING', 'RETURN_PICKUP'].includes(j.service), bagCheck: j.service === 'AIRPORT_LUGGAGE', envelopeCheck: j.service === 'CONFIDENTIAL', handedOverByRequired: ['FORGOT_SOMETHING', 'AIRPORT_LUGGAGE', 'CONFIDENTIAL'].includes(j.service), returnRefRequired: j.service === 'RETURN_PICKUP' && !!d.returnRef },
+        /** At the drop: luggage — scan every bag tag (seal intact); confidential — same seal number, recipient ID type + last 4. */
+        drop: { bagScan: j.service === 'AIRPORT_LUGGAGE', sealCheck: j.service === 'CONFIDENTIAL', idCheck: j.service === 'CONFIDENTIAL' && d.recipient?.idRequired !== false },
         handoverModes: modes,
         rules: Object.fromEntries(modes.map((m) => [m, dropProof(j.service, d, m)])),
       },
-      pickupCheck: pick ? { at: pick.createdAt, parcels: pickMeta.parcels ?? [], items: pickMeta.items ?? [], handedOverBy: pickMeta.handedOverBy ?? null, photoUrl: typeof pickMeta.photoKey === 'string' ? this.storage.signedReadUrl(pickMeta.photoKey, 3600) : null } : null,
+      pickupCheck: pick ? { at: pick.createdAt, parcels: pickMeta.parcels ?? [], items: pickMeta.items ?? [], bags: pickMeta.bags ?? [], envelope: pickMeta.envelope ?? null, handedOverBy: pickMeta.handedOverBy ?? null, photoUrl: typeof pickMeta.photoKey === 'string' ? this.storage.signedReadUrl(pickMeta.photoKey, 3600) : null } : null,
     };
   }
 
@@ -271,6 +288,8 @@ export class OneJobsService implements OnModuleInit, OnModuleDestroy {
         parcels: p.parcels ?? [],
         items: p.items ?? [],
         returnRef: p.returnRef ?? null,
+        bags: (p.bags ?? []).map((b) => ({ ...b, tag: b.tag.trim().toUpperCase(), sealNumber: b.sealNumber.trim().toUpperCase(), note: b.note?.trim() || undefined })),
+        envelope: p.envelope ? { sealNumber: p.envelope.sealNumber.trim().toUpperCase(), condition: p.envelope.condition } : null,
         note: p.note?.trim() || null,
       }, true, r, userId);
     });
@@ -281,7 +300,7 @@ export class OneJobsService implements OnModuleInit, OnModuleDestroy {
   async step(
     r: RiderRow,
     t: OneTask,
-    b: { status: string; otp?: string; cashCollected?: boolean; code?: CancelCode; reason?: string; lat?: number; lng?: number; handoverMode?: OneHandover; proofPhotoKey?: string; safeDropPlace?: string; codMode?: CodMode; codReference?: string; customerStatus?: CustomerStatus; receivedBy?: string },
+    b: { status: string; otp?: string; cashCollected?: boolean; code?: CancelCode; reason?: string; lat?: number; lng?: number; handoverMode?: OneHandover; proofPhotoKey?: string; safeDropPlace?: string; codMode?: CodMode; codReference?: string; customerStatus?: CustomerStatus; receivedBy?: string } & OneDrop,
     userId: string,
   ) {
     const j = t.oneJob!;
@@ -305,7 +324,12 @@ export class OneJobsService implements OnModuleInit, OnModuleDestroy {
       if (!oneHandoverModes(j.service, d, cod).includes(mode)) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'HANDOVER_MODE_NOT_ALLOWED', cod ? 'Cash jobs must be handed over in person' : 'This job must be handed to the receiver in person');
       const need = dropProof(j.service, d, mode);
       if (need.place && (b.safeDropPlace?.trim().length ?? 0) < 3) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'SAFE_DROP_PLACE_REQUIRED', 'Say where you left it (e.g. "with the security guard")');
-      if (need.receivedBy && (b.receivedBy?.trim().length ?? 0) < 2) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'RECEIVER_NAME_REQUIRED', 'Enter the name of the person who received the gift');
+      if (need.receivedBy && (b.receivedBy?.trim().length ?? 0) < 2) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'RECEIVER_NAME_REQUIRED', j.service === 'COURIER' ? 'Enter the name of the person who received the gift' : 'Enter the name of the person receiving it');
+      if (j.service === 'AIRPORT_LUGGAGE' || j.service === 'CONFIDENTIAL') {
+        const pickedEvent = await this.prisma.deliveryTaskEvent.findFirst({ where: { taskId: t.id, meta: { path: ['action'], equals: 'ONE_PICKED_UP' } }, orderBy: { createdAt: 'desc' }, select: { meta: true } });
+        const why = dropBlocker(j.service, d, (pickedEvent?.meta ?? {}) as PickedRecord, b);
+        if (why) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'DROP_CHECK_FAILED', why);
+      }
       if (need.photo) {
         if (!b.proofPhotoKey) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'PROOF_PHOTO_REQUIRED', 'Take a photo at the drop');
         await this.ownUpload(r.id, t.id, b.proofPhotoKey);
@@ -325,7 +349,7 @@ export class OneJobsService implements OnModuleInit, OnModuleDestroy {
           ...(b.proofPhotoKey && need.photo ? { proofUrl: b.proofPhotoKey } : {}),
           ...(cod ? { codCollected: true, codMode, codReference: codMode === 'UPI' ? b.codReference!.trim() : null } : {}),
           riderEarning: t.riderEarning ?? riderPayout(t),
-        }, 'RIDER', { action: 'ONE_DELIVERED', mode, receivedBy: b.receivedBy?.trim() || null, place: b.safeDropPlace?.trim() || null }, true, r, userId),
+        }, 'RIDER', { action: 'ONE_DELIVERED', mode, receivedBy: b.receivedBy?.trim() || null, place: b.safeDropPlace?.trim() || null, ...(b.bags ? { bags: b.bags.map((x) => ({ tag: x.tag.trim().toUpperCase(), sealIntact: x.sealIntact })) } : {}), ...(b.sealNumber ? { sealNumber: b.sealNumber.trim().toUpperCase() } : {}), ...(b.idCheck ? { idCheck: { type: b.idCheck.type, last4: b.idCheck.last4.toUpperCase() } } : {}) }, true, r, userId),
       );
       return { id: t.id, status: 'DELIVERED', done: true };
     }
@@ -390,9 +414,9 @@ export class OneJobsService implements OnModuleInit, OnModuleDestroy {
   /** Queues one status update for Delivez One (sent by sendDue, retried until it is accepted). */
   private async enqueue(tx: Tx, t: DeliveryTask, j: OneJob, event: string, rider: RiderRow | null, meta: Record<string, unknown> = {}) {
     const pod = event === 'DELIVERED'
-      ? { mode: meta.mode ?? 'IN_PERSON', proofType: t.proofType, receivedBy: meta.receivedBy ?? null, place: meta.place ?? null, photoUrl: t.proofUrl ? this.storage.signedReadUrl(t.proofUrl, LINK_TTL) : null, codeVerified: (t.proofType ?? '').includes('OTP'), cashCollected: t.codCollected ? t.codToCollect : 0, codMode: t.codMode, at: t.deliveredAt }
+      ? { mode: meta.mode ?? 'IN_PERSON', proofType: t.proofType, receivedBy: meta.receivedBy ?? null, place: meta.place ?? null, photoUrl: t.proofUrl ? this.storage.signedReadUrl(t.proofUrl, LINK_TTL) : null, codeVerified: (t.proofType ?? '').includes('OTP'), cashCollected: t.codCollected ? t.codToCollect : 0, codMode: t.codMode, at: t.deliveredAt, bags: meta.bags ?? null, sealNumber: meta.sealNumber ?? null, idCheck: meta.idCheck ?? null }
       : null;
-    const pickup = event === 'PICKED_UP' ? { at: t.pickedUpAt, codeVerified: true, handedOverBy: meta.handedOverBy ?? null, photoUrl: typeof meta.photoKey === 'string' ? this.storage.signedReadUrl(meta.photoKey, LINK_TTL) : null } : null;
+    const pickup = event === 'PICKED_UP' ? { at: t.pickedUpAt, codeVerified: true, handedOverBy: meta.handedOverBy ?? null, photoUrl: typeof meta.photoKey === 'string' ? this.storage.signedReadUrl(meta.photoKey, LINK_TTL) : null, bags: meta.bags ?? null, envelope: meta.envelope ?? null } : null;
     const payload = {
       event,
       service: j.service,

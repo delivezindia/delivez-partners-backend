@@ -36,7 +36,10 @@ const stepSchema = z.object({
   codMode: z.enum(COD_MODES).optional().describe('DELIVERED on a COD order: CASH (default) or UPI'),
   codReference: z.string().trim().max(20).optional().describe('DELIVERED, codMode UPI: the 12-digit UTR from the customer’s payment screen'),
   customerStatus: z.enum(CUSTOMER_STATUSES).optional().describe('FAILED: NOT_ANSWERING · ASKED_TO_COME_LATER · REFUSED · ADDRESS_NOT_FOUND · REACHABLE_WAITING · SECURITY_REFUSED'),
-  receivedBy: z.string().trim().max(80).optional().describe('DELIVERED, Delivez One surprise gift: who received it (see task.proof.rules)'),
+  receivedBy: z.string().trim().max(80).optional().describe('DELIVERED, Delivez One: who received it (surprise gift, Airport Luggage, Confidential — see task.proof.rules)'),
+  bags: z.array(z.object({ tag: z.string().trim().min(1).max(40), sealIntact: z.boolean() })).max(30).optional().describe('DELIVERED, Airport Luggage: every bag tag scanned at the drop, with its seal intact'),
+  sealNumber: z.string().trim().max(40).optional().describe('DELIVERED, Confidential: the envelope seal number (must match the pickup)'),
+  idCheck: z.object({ type: z.enum(['AADHAAR', 'PAN', 'PASSPORT', 'DRIVING_LICENCE', 'VOTER_ID', 'EMPLOYEE_ID', 'OTHER']), last4: z.string().trim().regex(/^[A-Za-z0-9]{4}$/, 'Enter the last 4 characters of the ID') }).optional().describe("DELIVERED, Confidential: the recipient's photo ID checked"),
 });
 const packagingSchema = z.object({
   sealIntact: z.boolean(),
@@ -53,6 +56,8 @@ const onePickupSchema = z.object({
   parcels: z.array(z.object({ index: z.number().int().min(0).max(50), condition: z.enum(['OK', 'DAMAGED']), weightKg: z.number().min(0).max(500).optional() })).max(50).optional().describe('Courier: every parcel (index from task.parcels)'),
   items: z.array(z.object({ index: z.number().int().min(0).max(50), status: z.enum(['OK', 'MISSING', 'DAMAGED']), serial: z.string().trim().max(60).optional() })).max(50).optional().describe('Forget Something / Return Pickup: every item (index from task.items)'),
   returnRef: z.string().trim().max(60).optional().describe('Return Pickup: the Return ID / AWB on the parcel label'),
+  bags: z.array(z.object({ index: z.number().int().min(0).max(30), tag: z.string().trim().min(1).max(40), sealNumber: z.string().trim().min(1).max(40), condition: z.enum(['OK', 'DAMAGED']), weightKg: z.number().min(0).max(100).optional(), note: z.string().trim().max(200).optional() })).max(30).optional().describe('Airport Luggage: every bag (index from task.bags) with the Delivez tag and seal you attach'),
+  envelope: z.object({ sealNumber: z.string().trim().min(1).max(40), condition: z.enum(['INTACT', 'TAMPERED']) }).optional().describe('Confidential: the sealed envelope'),
   note: z.string().trim().max(300).optional(),
 });
 const prepDelaySchema = z.object({ note: z.string().trim().max(300).optional() });
