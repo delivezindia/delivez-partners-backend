@@ -22,6 +22,10 @@ STEP="database migrations (prisma migrate deploy)"
 pnpm db:deploy
 STEP="build (pnpm build)"
 pnpm build
+# A build that only replays its cache (e.g. a docs-only commit: same code) keeps the old commit stamp. Re-stamp it
+# with the commit just pulled, so /v1/health reports this commit and the check below passes.
+STEP="commit stamp (build-info)"
+node apps/core-api/scripts/build-info.mjs
 
 if ! command -v pm2 >/dev/null 2>&1; then
   echo "✔ Backend built ($COMMIT). pm2 is not installed — start the API with: node apps/core-api/dist/main.js"
