@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Logger, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import type { ApiRequest } from '../../common/request-context';
@@ -8,6 +8,8 @@ import { AdminGuard, AdminRoles, CurrentAdmin, ROLES, type AdminContext } from '
 import { Apps } from '../identity/auth.decorators';
 import { ASSIGNMENT_TABS } from './driver-assignment';
 import { DriverAssignmentService } from './driver-assignment.service';
+import { PrismaService } from '../../prisma/prisma.service';
+import { riderTestModeState, setRiderTestMode } from './rider-test-mode';
 
 const flag = z.enum(['true', 'false']).transform((v) => v === 'true');
 const cityFilter = z.string().uuid().optional().describe('Only this city (must be one of yours if you are city-scoped)');
@@ -44,7 +46,27 @@ const unassignSchema = z.object({ reason: z.string().trim().min(5, 'Say why the 
 @AdminRoles(...ROLES.DISPATCH_READ)
 @Controller('admin/dispatch')
 export class DriverAssignmentController {
-  constructor(private readonly assignment: DriverAssignmentService) {}
+  private readonly log = new Logger('RiderTestMode');
+
+  constructor(
+    private readonly assignment: DriverAssignmentService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  /** Rider test mode: ON = riders can mark arrived / delivered from anywhere (location check skipped). */
+  @Get('test-mode')
+  testMode() {
+    return riderTestModeState(this.prisma);
+  }
+
+  @Post('test-mode')
+  @HttpCode(200)
+  @AdminRoles(...ROLES.MANAGE_TEAM)
+  async setTestMode(@Body(new ZodValidationPipe(z.object({ enabled: z.boolean() }))) b: { enabled: boolean }, @CurrentAdmin() a: AdminContext) {
+    const state = await setRiderTestMode(this.prisma, b.enabled);
+    this.log.warn(`Rider test mode switched ${state.enabled ? 'ON' : 'OFF'} by admin ${a.userId}`);
+    return state;
+  }
 
   /** The cities this admin can pick in the city filter. */
   @Get('cities')

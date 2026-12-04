@@ -16,6 +16,7 @@ import { OneJobsService, type OneTask } from './one-jobs.service';
 import type { OneHandover, OnePickup } from './one-rules';
 import { modulesFor } from './dispatch-rules';
 import { cashLimitPaise, codBlocker, COD_MODES, CUSTOMER_STATUS_TEXT, isFood, PACKAGING_CHECKS, packagingBlocker, packagingIssues, prepDelayBlocker, prepState, type CodMode, type CustomerStatus, type PackagingCheck } from './food-rules';
+import { riderTestMode } from './rider-test-mode';
 
 /** RIDER_FOOD_PACKAGING_REQUIRED=true: food orders can't leave the counter without the packaging check. */
 const packagingRequired = () => process.env.RIDER_FOOD_PACKAGING_REQUIRED === 'true';
@@ -510,7 +511,8 @@ export class RiderWorkService {
     }
     const lat = b.lat ?? r.lastLat, lng = b.lng ?? r.lastLng;
     if (b.lat != null && b.lng != null) await this.prisma.rider.update({ where: { id: r.id }, data: { lastLat: b.lat, lastLng: b.lng, lastSeenAt: new Date() } });
-    const fence = GEOFENCE_KM();
+    // Test mode (ops console): the rider doesn't have to be at the pickup / drop point.
+    const fence = (await riderTestMode(this.prisma)) ? Number.POSITIVE_INFINITY : GEOFENCE_KM();
     if (lat != null && lng != null) {
       if (b.status === 'ARRIVED_AT_PICKUP' && distanceKm(lat, lng, t.pickupLat, t.pickupLng) > fence) throw new ApiError(HttpStatus.CONFLICT, 'NOT_AT_PICKUP', `You're ${distanceKm(lat, lng, t.pickupLat, t.pickupLng)} km from the shop — get closer first`);
       if ((b.status === 'ARRIVED_AT_DROP' || b.status === 'DELIVERED') && (t.dropLat || t.dropLng) && distanceKm(lat, lng, t.dropLat, t.dropLng) > fence) throw new ApiError(HttpStatus.CONFLICT, 'NOT_AT_DROP', `You're ${distanceKm(lat, lng, t.dropLat, t.dropLng)} km from the customer — get closer first`);

@@ -30,6 +30,7 @@ import {
 } from './one-rules';
 import { riderPayout } from './rider-pay';
 import { CANCEL_TEXT, type CancelCode } from './sla';
+import { riderTestMode } from './rider-test-mode';
 
 type Tx = Prisma.TransactionClient;
 type Place = { name: string; phone: string; address: { line1: string; line2?: string; landmark?: string; city?: string; pincode?: string }; lat: number; lng: number; instructions?: string };
@@ -313,7 +314,8 @@ export class OneJobsService implements OnModuleInit, OnModuleDestroy {
     }
     const lat = b.lat ?? r.lastLat, lng = b.lng ?? r.lastLng;
     if (b.lat != null && b.lng != null) await this.prisma.rider.update({ where: { id: r.id }, data: { lastLat: b.lat, lastLng: b.lng, lastSeenAt: new Date() } });
-    const fence = GEOFENCE_KM();
+    // Test mode (ops console): the rider doesn't have to be at the pickup / drop point.
+    const fence = (await riderTestMode(this.prisma)) ? Number.POSITIVE_INFINITY : GEOFENCE_KM();
     if (lat != null && lng != null) {
       if (b.status === 'ARRIVED_AT_PICKUP' && distanceKm(lat, lng, t.pickupLat, t.pickupLng) > fence) throw new ApiError(HttpStatus.CONFLICT, 'NOT_AT_PICKUP', `You're ${distanceKm(lat, lng, t.pickupLat, t.pickupLng)} km from the pickup point — get closer first`);
       if ((b.status === 'ARRIVED_AT_DROP' || b.status === 'DELIVERED') && distanceKm(lat, lng, t.dropLat, t.dropLng) > fence) throw new ApiError(HttpStatus.CONFLICT, 'NOT_AT_DROP', `You're ${distanceKm(lat, lng, t.dropLat, t.dropLng)} km from the drop — get closer first`);
