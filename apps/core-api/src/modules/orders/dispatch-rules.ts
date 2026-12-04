@@ -131,7 +131,8 @@ export function acceptRate(counts: { accepted: number; declined: number; expired
 export const ONE_SERVICES = ['COURIER', 'FORGOT_SOMETHING', 'RETURN_PICKUP', 'AIRPORT_LUGGAGE', 'CONFIDENTIAL'] as const;
 export type OneService = (typeof ONE_SERVICES)[number];
 export const ONE_SERVICE_MODULE: Record<OneService, string> = { COURIER: 'personalCourier', FORGOT_SOMETHING: 'forgetSomething', RETURN_PICKUP: 'returnPickup', AIRPORT_LUGGAGE: 'airportLuggage', CONFIDENTIAL: 'confidential' };
-const VERTICAL_MODULES: Record<string, string[]> = { EAT: ['food'], GROCERY: ['quickCommerce'], PHARMACY: ['quickCommerce'], LOCAL_STORES: ['localBazaar', 'quickCommerce'], RUSH: ['quickCommerce'] };
+// Medicines: Quick Commerce riders (the Delivez Now "Pharmacy" service) and riders approved for Medical & Pharmaceutical.
+const VERTICAL_MODULES: Record<string, string[]> = { EAT: ['food'], GROCERY: ['quickCommerce'], PHARMACY: ['quickCommerce', 'medical'], LOCAL_STORES: ['localBazaar', 'quickCommerce'], RUSH: ['quickCommerce'] };
 /** The Delivez Now modules — riders approved before modules existed (no module) keep getting these jobs. */
 const NOW_MODULES = ['food', 'quickCommerce', 'localBazaar'];
 

@@ -119,8 +119,9 @@ export class DispatchEngineService implements OnModuleInit, OnModuleDestroy {
     const tasks = await this.prisma.deliveryTask.findMany({
       where: {
         ...(onlyTaskId ? { id: onlyTaskId } : {}),
-        // Scheduled pickups wait with no search clock (searchStartedAt null) however long ago they were booked.
-        OR: [{ searchStartedAt: { gte: searchCutoff } }, { searchStartedAt: null, createdAt: { gte: searchCutoff } }, { searchStartedAt: null, readyAtEstimate: { gte: searchCutoff } }],
+        // Still worth a search: accepted / booked recently, or not ready yet (a long preparation or a pickup slot
+        // later on must not drop the delivery before the search for a rider has even begun).
+        OR: [{ searchStartedAt: { gte: searchCutoff } }, { searchStartedAt: null, createdAt: { gte: searchCutoff } }, { readyAtEstimate: { gte: searchCutoff } }],
         status: { in: TAB_STATUSES.UNASSIGNED },
         riderId: null,
         offers: { none: { status: 'OFFERED' } },
@@ -174,13 +175,18 @@ export class DispatchEngineService implements OnModuleInit, OnModuleDestroy {
       }
       const job = { vertical: t.order?.vertical ?? null, oneService: t.oneJob?.service ?? null };
       const skip = new Set(t.offers.filter((o) => o.status === 'DECLINED' || o.status === 'EXPIRED' || (o.status === 'CANCELLED' && o.reason === 'REMOVED_BY_OPS')).map((o) => o.riderId));
-      const searching = (now.getTime() - (t.searchStartedAt ?? t.createdAt).getTime()) / 60_000;
+      // The search clock (radius steps, giving up after maxSearchMinutes) runs from when offers can start: for a shop
+      // order that is still being prepared, that is shortly before it is ready — not from when the shop accepted.
+      const accepted = (t.searchStartedAt ?? t.createdAt).getTime();
+      const offersOpen = t.order && t.readyAtEstimate ? t.readyAtEstimate.getTime() - (etaMinutes(cfg.radiusKm[2]) + cfg.leadMinutes) * 60_000 : accepted;
+      const searching = Math.max(0, (now.getTime() - Math.max(accepted, Math.min(offersOpen, now.getTime()))) / 60_000);
       if (autoGaveUp(searching, cfg)) continue; // ops handle it (NO_RIDER alert); riders stay free for fresh orders
       const radius = searchRadiusKm(searching, cfg);
       let best: { rider: (typeof riders)[number]; km: number; eta: number; score: number } | null = null;
       for (const r of riders) {
         if (taken.has(r.id) || skip.has(r.id)) continue;
-        if (r.cityId && t.order?.store.cityId && r.cityId !== t.order.store.cityId) continue;
+        // No city rule here: the rider must be within the search radius of the shop, which is what matters. (A rider
+        // approved under one city but working next to a shop of another was silently never offered its orders.)
         if (moduleBlocked(r.assignedModule, job)) continue;
         if (autoBlocked(r, now, cfg)) continue;
         const km = distanceKm(r.lastLat!, r.lastLng!, t.pickupLat, t.pickupLng);
@@ -193,7 +199,8 @@ export class DispatchEngineService implements OnModuleInit, OnModuleDestroy {
         if (!best || score < best.score) best = { rider: r, km, eta, score };
       }
       if (!best) continue;
-      if (!(testMode && t.oneJob) && !timeToOffer({ readyAtEstimate: t.readyAtEstimate, orderStatus: t.order?.status ?? null }, best.eta, now, cfg)) continue;
+      // Test mode: offer at once (don't wait for the food to be nearly ready or for the pickup slot).
+      if (!testMode && !timeToOffer({ readyAtEstimate: t.readyAtEstimate, orderStatus: t.order?.status ?? null }, best.eta, now, cfg)) continue;
       const ok = await this.createOffer(t, best, t._count.offers + 1, now, cfg);
       if (ok) {
         taken.add(best.rider.id);
