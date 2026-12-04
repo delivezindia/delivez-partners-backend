@@ -76,7 +76,8 @@ export class OneJobsService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     if (process.env.DISABLE_SCHEDULERS === 'true') return;
-    this.timer = setInterval(() => void this.sendDue(), SEND_EVERY_MS);
+    // A failed pass (e.g. the database restarting) must never take the API down: log it and try again next time.
+    this.timer = setInterval(() => void this.sendDue().catch((e: Error) => this.logger.error(`Delivez One status updates not sent: ${e.message}`)), SEND_EVERY_MS);
   }
 
   onModuleDestroy() {
