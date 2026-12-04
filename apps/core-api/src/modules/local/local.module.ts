@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Module, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Module, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import type { AuthUser } from '../../common/request-context';
@@ -39,6 +39,7 @@ const meSchema = z.object({
   whatsappOptIn: z.boolean().optional(),
   marketingOptIn: z.boolean().optional(),
 });
+const consentSchema = z.object({ collection: z.literal(true), sharing: z.literal(true), marketing: z.boolean().default(false) });
 const addressSchema = z.object({
   label: z.enum(['HOME', 'WORK', 'OTHER']).default('HOME'),
   contactName: z.string().trim().max(80).optional(),
@@ -174,6 +175,18 @@ export class LocalAccountController {
   @Patch()
   update(@CurrentUser() u: AuthUser, @Body(new ZodValidationPipe(meSchema)) b: z.infer<typeof meSchema>) {
     return this.account.updateMe(u.userId, b);
+  }
+
+  /** DPDP consent notice: what this customer agreed to. */
+  @Get('consent')
+  consent(@CurrentUser() u: AuthUser) {
+    return this.account.consent(u.userId);
+  }
+
+  /** Give consent (both mandatory parts must be true) and set the optional marketing choice. */
+  @Put('consent')
+  saveConsent(@CurrentUser() u: AuthUser, @Body(new ZodValidationPipe(consentSchema)) b: z.infer<typeof consentSchema>, @Req() req: { ip?: string; headers: Record<string, string | string[] | undefined> }) {
+    return this.account.saveConsent(u.userId, { marketing: b.marketing }, { ip: req.ip, userAgent: String(req.headers['user-agent'] ?? '') || undefined });
   }
 
   @Get('addresses')

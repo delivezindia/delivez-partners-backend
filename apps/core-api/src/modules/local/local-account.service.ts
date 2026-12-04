@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { AddressLabel } from '@delivez/db';
 import { ApiError } from '../../common/api-exception.filter';
@@ -20,6 +21,14 @@ export interface AddressInput {
 }
 
 const MAX_ADDRESSES = 20;
+
+/**
+ * "Consent to providing personal information to Delivez India" (DPDP Act, 2023), shown to customers before they
+ * order: collection and use + sharing (both mandatory) and marketing (optional). Giving it writes a consent record
+ * against this version of the notice; marketing is the customer's own opt-in and can change at any time.
+ */
+export const CONSENT_VERSION = '2026-11';
+const CONSENT_DOC = { type: 'PRIVACY_POLICY' as const, version: `consent-${CONSENT_VERSION}` };
 
 /** The customer's own profile and saved addresses (Local app). */
 @Injectable()
@@ -89,6 +98,31 @@ export class LocalAccountService {
       },
     });
     return this.me(userId);
+  }
+
+  /** The legal document row the consent records point at (made on first use). */
+  private async consentDoc() {
+    const found = await this.prisma.legalDocumentVersion.findFirst({ where: { ...CONSENT_DOC, state: null, vertical: null } });
+    if (found) return found;
+    return this.prisma.legalDocumentVersion.create({
+      data: { ...CONSENT_DOC, contentUrl: '/policy/privacy', contentHash: createHash('sha256').update(`delivez-consent-notice-${CONSENT_VERSION}`).digest('hex'), effectiveFrom: new Date() },
+    });
+  }
+
+  /** What the customer has agreed to; `complete` = the mandatory consents given for the current notice. */
+  async consent(userId: string) {
+    const [doc, customer] = await Promise.all([this.prisma.legalDocumentVersion.findFirst({ where: { ...CONSENT_DOC, state: null, vertical: null }, select: { id: true } }), this.customer(userId)]);
+    const given = doc ? await this.prisma.consentRecord.findFirst({ where: { userId, legalDocId: doc.id }, orderBy: { acceptedAt: 'desc' }, select: { acceptedAt: true } }) : null;
+    return { version: CONSENT_VERSION, collection: !!given, sharing: !!given, marketing: customer.marketingOptIn, givenAt: given?.acceptedAt ?? null, complete: !!given };
+  }
+
+  async saveConsent(userId: string, input: { marketing: boolean }, meta: { ip?: string; userAgent?: string }) {
+    const [doc, customer] = await Promise.all([this.consentDoc(), this.customer(userId)]);
+    const already = await this.prisma.consentRecord.findFirst({ where: { userId, legalDocId: doc.id }, select: { id: true } });
+    if (!already) await this.prisma.consentRecord.create({ data: { userId, legalDocId: doc.id, channel: 'WEB', ip: meta.ip, userAgent: meta.userAgent?.slice(0, 300) } });
+    // Marketing covers telephone, SMS, WhatsApp and email, as the notice says.
+    await this.prisma.customer.update({ where: { id: customer.id }, data: { marketingOptIn: input.marketing, whatsappOptIn: input.marketing } });
+    return this.consent(userId);
   }
 
   async addresses(userId: string) {
