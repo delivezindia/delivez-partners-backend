@@ -4,12 +4,15 @@ import { EventBus } from '../../events/event-bus.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { autoBlocked, autoGaveUp, acceptRate, dispatchConfig, loadBlocked, moduleBlocked, riderScore, searchRadiusKm, timeToOffer, type DispatchConfig } from './dispatch-rules';
 import { distanceKm, etaMinutes, OPEN_WITH_RIDER, TAB_STATUSES } from './driver-assignment';
+import { riderTestMode } from './rider-test-mode';
 
 const TICK_MS = 5_000;
 /** A rider who declined / let an offer lapse isn't asked again for the same delivery for this long. */
 const SKIP_AFTER_NO_MINUTES = 10;
 /** Order statuses in which a delivery still needs a rider (cancelled/rejected orders don't). */
 const ORDER_NEEDS_RIDER = ['ACCEPTED', 'PREPARING', 'READY_SOON', 'READY'] as const;
+/** A booking with a pickup slot later on (Luggage Go, scheduled courier): the rider search opens this long before the slot. */
+const SCHEDULED_SEARCH_LEAD_MINUTES = 30;
 
 type Tx = Prisma.TransactionClient;
 
@@ -116,7 +119,8 @@ export class DispatchEngineService implements OnModuleInit, OnModuleDestroy {
     const tasks = await this.prisma.deliveryTask.findMany({
       where: {
         ...(onlyTaskId ? { id: onlyTaskId } : {}),
-        OR: [{ searchStartedAt: { gte: searchCutoff } }, { searchStartedAt: null, createdAt: { gte: searchCutoff } }],
+        // Scheduled pickups wait with no search clock (searchStartedAt null) however long ago they were booked.
+        OR: [{ searchStartedAt: { gte: searchCutoff } }, { searchStartedAt: null, createdAt: { gte: searchCutoff } }, { searchStartedAt: null, readyAtEstimate: { gte: searchCutoff } }],
         status: { in: TAB_STATUSES.UNASSIGNED },
         riderId: null,
         offers: { none: { status: 'OFFERED' } },
@@ -156,9 +160,18 @@ export class DispatchEngineService implements OnModuleInit, OnModuleDestroy {
     const lastJob = new Map(lastJobs.map((x) => [x.riderId!, x._max.assignedAt]));
 
     const taken = new Set<string>(); // riders offered something in this pass
+    // Test mode (ops console): scheduled pickups are offered now, so a booking for tomorrow can be tested today.
+    const testMode = await riderTestMode(this.prisma);
     let n = 0;
     for (const t of tasks) {
       if (!t.order && !t.oneJob) continue;
+      // A scheduled pickup: open the search (start its clock) shortly before the slot — not earlier, not never.
+      if (!t.searchStartedAt && t.readyAtEstimate) {
+        const minutesToSlot = (t.readyAtEstimate.getTime() - now.getTime()) / 60_000;
+        if (!testMode && minutesToSlot > SCHEDULED_SEARCH_LEAD_MINUTES) continue;
+        await this.prisma.deliveryTask.updateMany({ where: { id: t.id, searchStartedAt: null }, data: { searchStartedAt: now } });
+        t.searchStartedAt = now;
+      }
       const job = { vertical: t.order?.vertical ?? null, oneService: t.oneJob?.service ?? null };
       const skip = new Set(t.offers.filter((o) => o.status === 'DECLINED' || o.status === 'EXPIRED' || (o.status === 'CANCELLED' && o.reason === 'REMOVED_BY_OPS')).map((o) => o.riderId));
       const searching = (now.getTime() - (t.searchStartedAt ?? t.createdAt).getTime()) / 60_000;
@@ -180,7 +193,7 @@ export class DispatchEngineService implements OnModuleInit, OnModuleDestroy {
         if (!best || score < best.score) best = { rider: r, km, eta, score };
       }
       if (!best) continue;
-      if (!timeToOffer({ readyAtEstimate: t.readyAtEstimate, orderStatus: t.order?.status ?? null }, best.eta, now, cfg)) continue;
+      if (!(testMode && t.oneJob) && !timeToOffer({ readyAtEstimate: t.readyAtEstimate, orderStatus: t.order?.status ?? null }, best.eta, now, cfg)) continue;
       const ok = await this.createOffer(t, best, t._count.offers + 1, now, cfg);
       if (ok) {
         taken.add(best.rider.id);

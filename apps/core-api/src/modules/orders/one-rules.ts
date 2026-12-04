@@ -68,6 +68,12 @@ export const ONE_NEXT: Partial<Record<DeliveryTaskStatus, string[]>> = {
 export const weightOk = (declared: number | undefined, measured: number | undefined) => declared == null || measured == null || measured <= declared * 1.2 + 0.5;
 
 const norm = (s: string) => s.replace(/[\s-]/g, '').toUpperCase();
+/** The typed / scanned reference is the booking's reference, or at least its last 4 characters. */
+export function returnRefMatches(typed: string | undefined, expected: string): boolean {
+  const t = norm(typed ?? '');
+  const e = norm(expected);
+  return !!t && (t === e || (t.length >= 4 && e.endsWith(t)));
+}
 
 /** Null when the pickup can be confirmed; otherwise what is missing (shown to the rider as it is). */
 export function pickupBlocker(service: OneService, d: OneDetails, p: OnePickup): string | null {
@@ -92,7 +98,8 @@ export function pickupBlocker(service: OneService, d: OneDetails, p: OnePickup):
     }
   }
   if (service === 'RETURN_PICKUP') {
-    if (d.returnRef && (!p.returnRef || norm(p.returnRef) !== norm(d.returnRef))) return p.returnRef ? 'This return reference does not match the booking — check the label' : 'Scan or type the return reference (Return ID / AWB) on the parcel';
+    // The rider confirms the Return ID shown on the job (the customer sees the same one): the whole reference, or its last 4+ characters.
+    if (d.returnRef && !returnRefMatches(p.returnRef, d.returnRef)) return p.returnRef ? `This return reference does not match the booking. It should be ${d.returnRef} (the last 4 characters are enough)` : `Enter the Return ID shown on this job: ${d.returnRef} (the last 4 characters are enough)`;
     const items = d.items?.length ? d.items : [{ name: 'Return item', qty: 1 }];
     for (let i = 0; i < items.length; i++) {
       const c = p.items?.find((x) => x.index === i);
