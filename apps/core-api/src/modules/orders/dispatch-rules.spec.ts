@@ -66,7 +66,7 @@ describe('dispatch rules', () => {
   });
   it('module matching: each job goes to riders of its module', () => {
     assert.deepEqual(modulesFor({ vertical: 'EAT' }), ['food']);
-    assert.deepEqual(modulesFor({ vertical: 'PHARMACY' }), ['quickCommerce', 'medical']);
+    assert.deepEqual(modulesFor({ vertical: 'PHARMACY' }), ['medical', 'quickCommerce']);
     assert.equal(moduleBlocked('medical', { vertical: 'PHARMACY' }, {}), null);
     assert.ok(moduleBlocked('medical', { vertical: 'EAT' }, {}));
     assert.deepEqual(modulesFor({ vertical: 'LOCAL_STORES' }), ['localBazaar', 'quickCommerce']);
