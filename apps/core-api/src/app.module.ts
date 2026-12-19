@@ -30,6 +30,7 @@ import { MessagingModule } from './modules/messaging/messaging.module';
 import { SystemModule } from './modules/system/system.module';
 import { CouponsModule } from './modules/coupons/coupons.module';
 import { RidersModule } from './modules/riders/riders.module';
+import { VaultModule } from './modules/vault/vault.module';
 
 @Module({
   imports: [
@@ -61,6 +62,7 @@ import { RidersModule } from './modules/riders/riders.module';
     SystemModule,
     CouponsModule,
     RidersModule,
+    VaultModule,
     RealtimeModule,
   ],
   providers: [{ provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor }],

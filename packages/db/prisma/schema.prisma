@@ -40,6 +40,28 @@ model Outbox {
   @@map("outbox")
 }
 
+/// Money events sent to Delivez Vault (finance). One row per fact (a captured payment, a delivered order, a refund,
+/// a rider's earning), keyed so it is sent once: Vault also ignores a repeated (source, eventId).
+/// SENT = Vault has it (vaultStatus says whether it posted); RETRY = Vault could not be reached, tried again at nextAt;
+/// FAILED = refused (wrong key, bad payload) or gave up — fix and set back to RETRY; SKIPPED = nothing to post.
+model VaultSync {
+  key         String    @id // "<source>:<kind>:<row id>", also the Vault eventId
+  source      String // now | go
+  type        String // Vault event type, e.g. payment.captured
+  status      String    @default("RETRY") // SENT | RETRY | FAILED | SKIPPED
+  attempts    Int       @default(0)
+  nextAt      DateTime  @default(now())
+  vaultStatus String? // Vault's own status for the event: POSTED | RETRY | FAILED
+  lastError   String?
+  payload     Json
+  sentAt      DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, nextAt])
+  @@map("vault_sync")
+}
+
 model FeatureFlag {
   key       String   @id
   enabled   Boolean  @default(false)
