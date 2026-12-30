@@ -17,6 +17,6 @@ import { TokenService } from './token.service';
     { provide: OTP_SENDER, useClass: MessagingOtpSender },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
-  exports: [TokenService, AuthService],
+  exports: [TokenService, AuthService, OtpService],
 })
 export class IdentityModule {}

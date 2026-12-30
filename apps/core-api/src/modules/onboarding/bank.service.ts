@@ -18,7 +18,17 @@ export interface BankInput {
   upiId?: string;
 }
 
-const AUTO_VERIFY_NAME_MATCH = 0.8;
+export const AUTO_VERIFY_NAME_MATCH = 0.8;
+
+/**
+ * Fake penny drop (dev): accounts ending in 0000 do not exist; otherwise the bank "returns" the holder name entered,
+ * scored against the business and owner names. Replace with Razorpay X fund-account validation.
+ */
+export function pennyDrop(accountNumber: string, holder: string, legalName: string, ownerName?: string | null) {
+  if (accountNumber.endsWith('0000')) return { status: 'FAILED' as const, score: null };
+  const score = Math.max(nameMatchScore(holder, legalName), ownerName ? nameMatchScore(holder, ownerName) : 0);
+  return { status: score >= AUTO_VERIFY_NAME_MATCH ? ('VERIFIED' as const) : ('PENNY_DROP_PENDING' as const), score };
+}
 
 /** Finance checked this account and sent it back; entering the same number and IFSC again is refused. */
 export function sameAsSentBack(
@@ -54,8 +64,8 @@ export class BankService {
     const current = store.partnerAccount.bankAccounts[0];
     const stillOnboarding = store.status === 'DRAFT' || store.onboarding?.status === 'NEEDS_CHANGES';
     if (current?.verificationStatus === 'VERIFIED' && !stillOnboarding) {
-      // After go-live a change needs OTP re-verification and a 48 h settlement freeze (plan §5.3) — built with payouts.
-      throw new ApiError(HttpStatus.CONFLICT, 'BANK_CHANGE_REQUIRES_OTP', 'To change a verified bank account, contact Delivez support for now');
+      // After go-live a change is confirmed by OTP and waits 48 h (BankChangeService, plan §5.3).
+      throw new ApiError(HttpStatus.CONFLICT, 'BANK_CHANGE_REQUIRES_OTP', 'To change a verified bank account, use Change payout account in Settings (it is confirmed with a code sent to your phone)');
     }
     if (!input.accountNumber && !input.upiId) {
       throw new ApiError(HttpStatus.BAD_REQUEST, 'BANK_DETAILS_REQUIRED', 'Enter a bank account or a UPI ID');
@@ -78,15 +88,8 @@ export class BankService {
     if (input.accountNumber) {
       // Fake penny-drop: the bank "returns" the registered name.
       pennyDropRef = `pd_${randomUUID().slice(0, 12)}`;
-      if (input.accountNumber.endsWith('0000')) {
-        status = 'FAILED';
-      } else {
-        score = Math.max(
-          nameMatchScore(input.accountHolderName, store.partnerAccount.legalName),
-          owner?.fullName ? nameMatchScore(input.accountHolderName, owner.fullName) : 0,
-        );
-        status = score >= AUTO_VERIFY_NAME_MATCH ? 'VERIFIED' : 'PENNY_DROP_PENDING'; // pending → Finance reviews manually
-      }
+      // Pending → finance checks it against the bank proof (ShopBankService).
+      ({ status, score } = pennyDrop(input.accountNumber, input.accountHolderName, store.partnerAccount.legalName, owner?.fullName));
     }
 
     const saved = await this.prisma.$transaction(async (tx) => {

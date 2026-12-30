@@ -36,6 +36,8 @@ interface Outgoing {
 const OWNER_SMS: Outgoing['offApp'] = { channels: ['SMS'], roles: ['OWNER'] };
 const OWNER_WA: Outgoing['offApp'] = { channels: ['WHATSAPP'], roles: ['OWNER'] };
 const OWNER_BOTH: Outgoing['offApp'] = { channels: ['SMS', 'WHATSAPP'], roles: ['OWNER'] };
+/** "31 Dec, 6:30 pm" in India time. */
+const istWhen = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 /** Order events the customer hears about (picked_up, not out_for_delivery: dispatch fires both back to back). */
 const CUSTOMER_CODE: Record<string, string> = {
   'order.accepted': 'CUST_ACCEPTED',
@@ -257,6 +259,11 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         // They may not have the app yet, so the invite goes by SMS + WhatsApp with the login link.
         return this.deliver(e, [{ userId: m.user.id, language: m.user.language, phone: m.user.phone, role: m.role }], { app: 'PARTNERS', code: 'STAFF_ADDED', vars: { store: await this.storeName(storeId!), role: d.role }, url: '/login?next=/accounts', tag: `invite-${d.memberId}`, storeId, offApp: { channels: ['SMS', 'WHATSAPP'] } });
       }
+      case 'bank.change_requested':
+        // By SMS and WhatsApp too: if someone else changed it, the owner must hear about it outside the app.
+        return this.toStore(e, storeId!, ['OWNER'], { app: 'PARTNERS', code: 'BANK_CHANGE', vars: { store: await this.storeName(storeId!), last4: d.last4, when: istWhen(d.activatesAt) }, url: `/stores/${storeId}/settings?tab=bank`, tag: `bank-change-${storeId}`, offApp: OWNER_BOTH });
+      case 'bank.change_cancelled':
+        return this.toStore(e, storeId!, ['OWNER'], { app: 'PARTNERS', code: 'BANK_CHANGE_CANCELLED', vars: { store: await this.storeName(storeId!), last4: d.last4 }, url: `/stores/${storeId}/settings?tab=bank`, tag: `bank-change-${storeId}`, offApp: OWNER_BOTH });
       case 'bank.verification_updated':
         if (d.status !== 'VERIFIED' && d.status !== 'FAILED') return;
         return this.toStore(e, storeId!, ['OWNER'], { app: 'PARTNERS', code: 'BANK_STATUS', vars: { ok: d.status === 'VERIFIED' ? 1 : 0, store: await this.storeName(storeId!) }, url: `/stores/${storeId}/settings?tab=bank`, tag: `bank-${storeId}` });

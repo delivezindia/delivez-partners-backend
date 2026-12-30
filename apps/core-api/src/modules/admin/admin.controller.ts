@@ -32,6 +32,7 @@ const verifySchema = z.object({
 const rejectSchema = z.object({ reason: z.string().trim().min(5, 'Tell the partner what to fix (5+ characters)').max(300) });
 const reasonSchema = z.object({ reason: z.string().trim().max(500).optional() });
 const bankListQuery = z.object({ status: z.enum(['PENDING', 'VERIFIED', 'FAILED']).optional() });
+const bankCancelSchema = z.object({ reason: z.string().trim().min(5, 'Say why it is stopped (5+ characters)').max(300) });
 const bankRejectSchema = z.object({ note: z.string().trim().min(5, 'Tell the shop what is wrong (5+ characters)').max(300) });
 
 const ACTIONS: Record<string, { action: LifecycleAction; roles: typeof ROLES.READ }> = {
@@ -62,6 +63,26 @@ export class AdminController {
   @Get('shop-bank-accounts')
   shopBankAccounts(@ZodQuery(bankListQuery) q: z.infer<typeof bankListQuery>, @CurrentAdmin() admin: AdminContext) {
     return this.shopBank.list(admin, q.status);
+  }
+
+  /** Changes of verified payout accounts waiting for their 48 hours. */
+  @Get('shop-bank-changes')
+  @AdminRoles(...ROLES.CANCEL_BANK_CHANGE)
+  shopBankChanges(@CurrentAdmin() admin: AdminContext) {
+    return this.shopBank.changes(admin);
+  }
+
+  /** Stop a waiting change (the owner says it was not them): payouts stay with the current account. */
+  @Post('stores/:storeId/bank-account/cancel-change')
+  @HttpCode(200)
+  @AdminRoles(...ROLES.CANCEL_BANK_CHANGE)
+  cancelStoreBankChange(
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Body(new ZodValidationPipe(bankCancelSchema)) body: z.infer<typeof bankCancelSchema>,
+    @CurrentAdmin() admin: AdminContext,
+    @Req() req: ApiRequest,
+  ) {
+    return this.shopBank.cancelChange(admin, storeId, body.reason, { ip: req.ip, correlationId: req.correlationId });
   }
 
   /** The shop's account with the full number, to compare with the bank proof (audited). */

@@ -46,6 +46,7 @@ function world(bank: Record<string, unknown> | null = { ...BANK }) {
     { log: async (e: unknown) => void log.audit.push(e) } as never,
     { publish: async (_t: unknown, e: { type: string; data: Record<string, unknown> }) => void log.events.push(e) } as never,
     { refreshReadiness: async (id: string) => void log.readiness.push(id) } as never,
+    {} as never,
   );
   return { svc, log, setRow: (r: Record<string, unknown>) => (row = r) };
 }

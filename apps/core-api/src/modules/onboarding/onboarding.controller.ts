@@ -8,6 +8,7 @@ import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { Apps, CurrentUser } from '../identity/auth.decorators';
 import { PartnerRoles, StoreAccessGuard } from '../partners/store-access.guard';
 import { BankService } from './bank.service';
+import { BankChangeService } from './bank-change.service';
 import { DocumentsService } from './documents.service';
 import { STEP_SCHEMAS, type StepKey } from './flows';
 import { OnboardingService, type Actor } from './onboarding.service';
@@ -90,6 +91,18 @@ const bankSchema = z
     path: ['confirmAccountNumber'],
   });
 
+const bankChangeSchema = z
+  .object({
+    accountHolderName: z.string().trim().min(2).max(120),
+    accountNumber: z.string().trim().regex(/^\d{9,18}$/, 'Account number should be 9–18 digits'),
+    confirmAccountNumber: z.string().trim(),
+    ifsc: z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'IFSC looks wrong (e.g. HDFC0001234)'),
+    bankName: z.string().trim().max(80).optional(),
+    otpRequestId: z.string().uuid(),
+    otp: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+  })
+  .refine((b) => b.accountNumber === b.confirmAccountNumber, { message: 'Account numbers do not match', path: ['confirmAccountNumber'] });
+
 @ApiTags('onboarding')
 @ApiBearerAuth()
 @Apps('PARTNERS')
@@ -100,6 +113,7 @@ export class OnboardingController {
     private readonly onboarding: OnboardingService,
     private readonly documents: DocumentsService,
     private readonly bank: BankService,
+    private readonly bankChange: BankChangeService,
     private readonly ifsc: IfscService,
   ) {}
 
@@ -186,6 +200,33 @@ export class OnboardingController {
     const b = await this.ifsc.lookup(code);
     if (!b) throw new ApiError(HttpStatus.NOT_FOUND, 'IFSC_NOT_FOUND', 'No bank branch has this IFSC');
     return b;
+  }
+
+  /** Change a verified payout account after go-live, step 1: a code to the owner's phone. */
+  @Post('stores/:storeId/bank-account/change/otp')
+  @HttpCode(200)
+  @PartnerRoles('OWNER')
+  bankChangeOtp(@Param('storeId', ParseUUIDPipe) storeId: string, @CurrentUser() user: AuthUser, @Req() req: ApiRequest) {
+    return this.bankChange.requestOtp(storeId, actorOf(user, req));
+  }
+
+  /** Step 2: the new account and the code. It becomes the payout account 48 hours later unless cancelled. */
+  @Post('stores/:storeId/bank-account/change')
+  @PartnerRoles('OWNER')
+  requestBankChange(
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Body(new ZodValidationPipe(bankChangeSchema)) body: z.infer<typeof bankChangeSchema>,
+    @CurrentUser() user: AuthUser,
+    @Req() req: ApiRequest,
+  ) {
+    return this.bankChange.request(storeId, body, actorOf(user, req));
+  }
+
+  /** Stop a waiting change: payouts stay with the current account. */
+  @Delete('stores/:storeId/bank-account/change')
+  @PartnerRoles('OWNER')
+  cancelBankChange(@Param('storeId', ParseUUIDPipe) storeId: string, @CurrentUser() user: AuthUser, @Req() req: ApiRequest) {
+    return this.bankChange.cancel(storeId, { type: 'PARTNER', userId: user.userId, ip: req.ip, correlationId: req.correlationId });
   }
 
   @Put('stores/:storeId/bank-account')

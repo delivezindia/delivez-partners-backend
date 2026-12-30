@@ -5,6 +5,7 @@ import { decryptSecret } from '../../common/crypto';
 import { AuditService } from '../../events/audit.service';
 import { EventBus } from '../../events/event-bus.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { BankChangeService, changeView } from '../onboarding/bank-change.service';
 import { OnboardingService } from '../onboarding/onboarding.service';
 import type { AdminContext } from './admin.guard';
 import { storeFilter } from './geo-scope';
@@ -39,7 +40,39 @@ export class ShopBankService {
     private readonly audit: AuditService,
     private readonly events: EventBus,
     private readonly onboarding: OnboardingService,
+    private readonly bankChange: BankChangeService,
   ) {}
+
+  /** Changes of verified accounts waiting for their 48 hours, soonest first. */
+  async changes(admin: AdminContext) {
+    const rows = await this.prisma.bankAccount.findMany({
+      where: { isPrimary: false, activatesAt: { not: null }, activatedAt: null, cancelledAt: null, partnerAccount: { stores: { some: storeFilter(admin) } } },
+      include: {
+        partnerAccount: {
+          select: {
+            legalName: true,
+            stores: { where: storeFilter(admin), select: { id: true, name: true, status: true }, take: 20 },
+            bankAccounts: { where: { isPrimary: true }, select: { accountNumberLast4: true, ifsc: true }, take: 1 },
+          },
+        },
+      },
+      orderBy: { activatesAt: 'asc' },
+      take: 200,
+    });
+    return {
+      changes: rows.map((b) => ({
+        ...changeView(b),
+        legalName: b.partnerAccount.legalName,
+        current: b.partnerAccount.bankAccounts[0] ?? null,
+        stores: [...b.partnerAccount.stores].sort((x, y) => Number(x.status === 'DRAFT') - Number(y.status === 'DRAFT')),
+      })),
+    };
+  }
+
+  async cancelChange(admin: AdminContext, storeId: string, reason: string, ctx: { ip?: string; correlationId?: string }) {
+    await this.scoped(admin, storeId);
+    return this.bankChange.cancel(storeId, { type: 'ADMIN', userId: admin.userId, role: admin.role, ip: ctx.ip, reason, correlationId: ctx.correlationId });
+  }
 
   /** Primary accounts of partners with a store in the admin's area, oldest first. */
   async list(admin: AdminContext, tab?: ShopBankTab) {

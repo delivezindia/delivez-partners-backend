@@ -262,6 +262,16 @@ export const TEMPLATES: Record<string, Partial<Record<Lang, Copy>> & { EN: Copy 
     HI: (v) => ({ title: v.ok ? 'बैंक खाता सत्यापित' : 'बैंक खाता जाँच विफल', body: String(v.store) }),
     KN: (v) => ({ title: v.ok ? 'ಬ್ಯಾಂಕ್ ಖಾತೆ ಪರಿಶೀಲಿಸಲಾಗಿದೆ' : 'ಬ್ಯಾಂಕ್ ಖಾತೆ ಪರಿಶೀಲನೆ ವಿಫಲ', body: String(v.store) }),
   },
+  BANK_CHANGE: {
+    EN: (v) => ({ title: 'Payout account change requested', body: `${v.store}: payouts move to the account ending ${v.last4} on ${v.when}. If this was not you, cancel it in Settings or call Delivez partner support now.` }),
+    HI: (v) => ({ title: 'भुगतान खाता बदलने का अनुरोध', body: `${v.store}: ${v.when} से भुगतान ${v.last4} पर समाप्त होने वाले खाते में जाएगा। अगर यह आपने नहीं किया, तो सेटिंग्स में रद्द करें या तुरंत Delivez सपोर्ट को कॉल करें।` }),
+    KN: (v) => ({ title: 'ಪಾವತಿ ಖಾತೆ ಬದಲಾವಣೆ ವಿನಂತಿ', body: `${v.store}: ${v.when} ರಿಂದ ಪಾವತಿಗಳು ${v.last4} ಕೊನೆಯ ಖಾತೆಗೆ ಹೋಗುತ್ತವೆ. ಇದು ನೀವಲ್ಲದಿದ್ದರೆ, ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ರದ್ದುಮಾಡಿ ಅಥವಾ ತಕ್ಷಣ Delivez ಬೆಂಬಲಕ್ಕೆ ಕರೆ ಮಾಡಿ.` }),
+  },
+  BANK_CHANGE_CANCELLED: {
+    EN: (v) => ({ title: 'Payout account change cancelled', body: `${v.store}: the change to the account ending ${v.last4} was cancelled. Payouts stay with your current account.` }),
+    HI: (v) => ({ title: 'भुगतान खाता बदलाव रद्द', body: `${v.store}: ${v.last4} वाले खाते में बदलाव रद्द हुआ। भुगतान मौजूदा खाते में ही जाएगा।` }),
+    KN: (v) => ({ title: 'ಪಾವತಿ ಖಾತೆ ಬದಲಾವಣೆ ರದ್ದು', body: `${v.store}: ${v.last4} ಖಾತೆಗೆ ಬದಲಾವಣೆ ರದ್ದಾಗಿದೆ. ಪಾವತಿಗಳು ಈಗಿನ ಖಾತೆಗೆ ಹೋಗುತ್ತವೆ.` }),
+  },
   TEST: {
     EN: () => ({ title: 'Delivez alerts are on', body: 'This device will get new-order alerts.' }),
     HI: () => ({ title: 'Delivez अलर्ट चालू हैं', body: 'इस डिवाइस पर नए ऑर्डर के अलर्ट आएँगे।' }),

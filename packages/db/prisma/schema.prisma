@@ -743,10 +743,16 @@ model BankAccount {
   reviewNote         String?
   reviewedById       String?
   reviewedAt         DateTime?
+  /// Change of a verified account after go-live (OTP-confirmed): waits, not primary, until activatesAt (48 h), then
+  /// becomes the payout account (activatedAt). The owner or support can cancel it before (cancelledAt).
+  activatesAt        DateTime?
+  activatedAt        DateTime?
+  cancelledAt        DateTime?
   createdAt          DateTime               @default(now())
 
   settlements Settlement[]
 
+  @@index([activatesAt])
   @@map("bank_accounts")
 }
 

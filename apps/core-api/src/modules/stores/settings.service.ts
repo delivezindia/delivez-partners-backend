@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { changeView } from '../onboarding/bank-change.service';
 import type { Prisma } from '@delivez/db';
 import { ApiError } from '../../common/api-exception.filter';
 import { isWithinHours, nextOpening } from '../../common/hours';
@@ -181,7 +182,10 @@ export class SettingsService {
   async bank(storeId: string) {
     const store = await this.prisma.store.findUniqueOrThrow({ where: { id: storeId }, select: { partnerAccountId: true, settlementCycle: true, commissionPct: true } });
     const bank = await this.prisma.bankAccount.findFirst({ where: { partnerAccountId: store.partnerAccountId, isPrimary: true } });
+    const waiting = await this.prisma.bankAccount.findFirst({ where: { partnerAccountId: store.partnerAccountId, isPrimary: false, activatesAt: { not: null }, activatedAt: null, cancelledAt: null }, orderBy: { createdAt: 'desc' } });
     return {
+      /** A change of the verified account waiting for its 48 hours (payouts still go to `account`). */
+      pendingChange: waiting ? changeView(waiting) : null,
       settlementCycle: store.settlementCycle,
       commissionPct: store.commissionPct,
       account: bank
