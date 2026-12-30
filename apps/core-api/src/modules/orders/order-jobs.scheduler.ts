@@ -6,7 +6,7 @@ import { ReturnsService } from './returns.service';
 import { ACCEPT_TIMEOUT_SECONDS, RX_REVIEW_MINUTES } from './orders.service';
 import { KvService } from '../../common/kv/kv.service';
 import { EventBus } from '../../events/event-bus.service';
-import { CANCEL_TEXT, SLA, type SlaBreach } from './sla';
+import { CANCEL_TEXT, SLA, takeNewAlerts, type SlaBreach } from './sla';
 import { OpsAlertsService } from './ops-alerts.service';
 import { everyRow } from '../../common/every-row';
 
@@ -135,6 +135,7 @@ export class OrderJobsScheduler implements OnModuleInit, OnModuleDestroy {
    */
   private async slaWatch(now: Date) {
     const min = (d: Date | null | undefined) => (d ? Math.floor((now.getTime() - d.getTime()) / 60_000) : 0);
+    const windowStart = new Date(now.getTime() - SLA.ALERT_WINDOW_HOURS * 3600_000);
     const breaches: {
       orderId: string;
       storeId: string;
@@ -149,7 +150,7 @@ export class OrderJobsScheduler implements OnModuleInit, OnModuleDestroy {
       this.prisma.order.findMany({
         where: {
           status: { in: ['ACCEPTED', 'PREPARING', 'READY_SOON'] },
-          acceptedAt: { lt: new Date(now.getTime() - SLA.PREP_LATE_MINUTES * 60_000) },
+          acceptedAt: { lt: new Date(now.getTime() - SLA.PREP_LATE_MINUTES * 60_000), gt: windowStart },
           isTestOrder: false,
         },
         select: {
@@ -187,6 +188,7 @@ export class OrderJobsScheduler implements OnModuleInit, OnModuleDestroy {
               fulfilmentType: 'DELIVERY',
               readyAt: {
                 lt: new Date(now.getTime() - SLA.NO_RIDER_MINUTES * 60_000),
+                gt: windowStart,
               },
               deliveryTask: { status: { in: ['CREATED', 'SEARCHING_RIDER'] } },
             },
@@ -195,6 +197,7 @@ export class OrderJobsScheduler implements OnModuleInit, OnModuleDestroy {
               deliveryTask: {
                 arrivedDropAt: {
                   lt: new Date(now.getTime() - SLA.DOOR_WAIT_MINUTES * 60_000),
+                  gt: windowStart,
                 },
               },
             },
@@ -224,8 +227,8 @@ export class OrderJobsScheduler implements OnModuleInit, OnModuleDestroy {
       });
     }
 
-    for (const b of breaches) {
-      if (!(await this.kv.setIfAbsent(`sla:${b.kind}:${b.orderId}`, '1', 24 * 3600))) continue;
+    const fresh = await takeNewAlerts(breaches, (b) => this.kv.setIfAbsent(`sla:${b.kind}:${b.orderId}`, '1', SLA.ALERT_WINDOW_HOURS * 3600));
+    for (const b of fresh) {
       await this.prisma.$transaction((tx) =>
         this.events.publish(tx, {
           type: 'order.sla_breach',

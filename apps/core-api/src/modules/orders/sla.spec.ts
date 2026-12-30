@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { CANCEL_CODES, CANCEL_TEXT, FAIL_CODES, OPS_CANCEL_CODES, cancellationOutcome, stageOf, type CancelCode, type Stage, refundLeft } from './sla';
+import { CANCEL_CODES, CANCEL_TEXT, FAIL_CODES, OPS_CANCEL_CODES, SLA, alertOrder, cancellationOutcome, stageOf, takeNewAlerts, type CancelCode, type SlaBreach, type Stage, refundLeft } from './sla';
 
 // ₹400 items + ₹30 delivery + ₹20 packaging = ₹450
 const totals = {
@@ -139,5 +139,30 @@ describe('refundLeft (cancelling after part of the order was refunded)', () => {
   });
   it('nothing refunded yet: the amount due', () => {
     assert.equal(refundLeft(23100, 23100, 0), 23100);
+  });
+});
+
+describe('SLA breach alerts', () => {
+  const b = (id: string, kind: SlaBreach, minutes: number) => ({ id, kind, minutes });
+
+  it('ops alerts go first, the longest late first; the shop-only "running late" ones last', () => {
+    const order = alertOrder([b('a', 'PREP_LATE', 50), b('b', 'NO_RIDER', 12), b('c', 'DOOR_WAIT', 30), b('d', 'PREP_STUCK', 31)]).map((x) => x.id);
+    assert.deepEqual(order, ['d', 'c', 'b', 'a']);
+  });
+
+  it('after a restart with a backlog, only a few go out per run and the rest follow in later runs', async () => {
+    const backlog = Array.from({ length: 25 }, (_, i) => b(`o${i}`, 'NO_RIDER', 100 - i));
+    const sent = new Set<string>();
+    const claim = async (x: { id: string }) => (sent.has(x.id) ? false : (sent.add(x.id), true));
+    const runs: number[] = [];
+    for (let i = 0; i < 4; i++) runs.push((await takeNewAlerts(backlog, claim)).length);
+    assert.deepEqual(runs, [SLA.ALERTS_PER_TICK, SLA.ALERTS_PER_TICK, 25 - 2 * SLA.ALERTS_PER_TICK, 0]);
+    assert.equal(sent.size, 25, 'each breach is announced exactly once');
+  });
+
+  it('a breach is only marked as announced when it is actually sent', async () => {
+    const claimed: string[] = [];
+    await takeNewAlerts([b('x', 'NO_RIDER', 20), b('y', 'NO_RIDER', 10)], async (x) => (claimed.push(x.id), true), 1);
+    assert.deepEqual(claimed, ['x']);
   });
 });

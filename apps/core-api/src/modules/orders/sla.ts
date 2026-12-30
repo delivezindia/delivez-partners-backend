@@ -24,9 +24,36 @@ export const SLA = {
   NO_RIDER_MINUTES: 10,
   /** Rider at the customer's door with no handover for this long → ops decide: deliver or fail. */
   DOOR_WAIT_MINUTES: 10,
+  /**
+   * A breach is alerted only while it is fresh: the order became late within this window. Older stuck orders stay on
+   * the ops alert board but are not re-announced (each alert is remembered for the same 24 h, so without this an
+   * abandoned order would alert again every day, and every one would fire at once after a restart without Redis).
+   */
+  ALERT_WINDOW_HOURS: 24,
+  /** New breach alerts sent per run of the order jobs (every 5 s); the rest go in the next runs. */
+  ALERTS_PER_TICK: 10,
 } as const;
 
 export type SlaBreach = 'PREP_LATE' | 'PREP_STUCK' | 'NO_RIDER' | 'DOOR_WAIT';
+
+/** Ops alerts first (they need someone to act), then the longest late. */
+export function alertOrder<T extends { kind: SlaBreach; minutes: number }>(breaches: T[]): T[] {
+  return [...breaches].sort((a, b) => Number(a.kind === 'PREP_LATE') - Number(b.kind === 'PREP_LATE') || b.minutes - a.minutes);
+}
+
+/**
+ * The breaches to announce now: in alertOrder, skipping ones already announced, at most `limit`.
+ * `claim` marks a breach as announced and says whether it was new; it is only called until the limit is reached,
+ * so the ones left over are announced in a later run.
+ */
+export async function takeNewAlerts<T extends { kind: SlaBreach; minutes: number }>(breaches: T[], claim: (b: T) => Promise<boolean>, limit: number = SLA.ALERTS_PER_TICK): Promise<T[]> {
+  const out: T[] = [];
+  for (const b of alertOrder(breaches)) {
+    if (out.length >= limit) break;
+    if (await claim(b)) out.push(b);
+  }
+  return out;
+}
 
 // ---------------------------------------------------------------------------
 // 2. Cancellation codes — every cancel / reject / failed delivery carries one
