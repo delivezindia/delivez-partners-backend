@@ -2,7 +2,7 @@ import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { BankVerificationStatus } from '@delivez/db';
 import { ApiError } from '../../common/api-exception.filter';
-import { encryptSecret, nameMatchScore } from '../../common/crypto';
+import { decryptSecret, encryptSecret, nameMatchScore } from '../../common/crypto';
 import { AuditService } from '../../events/audit.service';
 import { EventBus } from '../../events/event-bus.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -19,6 +19,16 @@ export interface BankInput {
 }
 
 const AUTO_VERIFY_NAME_MATCH = 0.8;
+
+/** Finance checked this account and sent it back; entering the same number and IFSC again is refused. */
+export function sameAsSentBack(
+  current: { verificationStatus: string; reviewNote: string | null; accountNumberEnc: string | null; ifsc: string | null } | undefined,
+  input: { accountNumber?: string; ifsc?: string },
+  decrypt: (enc: string) => string = decryptSecret,
+) {
+  if (!current || current.verificationStatus !== 'FAILED' || !current.reviewNote || !current.accountNumberEnc || !input.accountNumber) return false;
+  return decrypt(current.accountNumberEnc) === input.accountNumber && (current.ifsc ?? '').toUpperCase() === (input.ifsc ?? '').toUpperCase();
+}
 
 /**
  * Bank & payout setup (plan §5.3). Penny-drop is faked in dev: accounts ending in 0000 fail,
@@ -52,6 +62,9 @@ export class BankService {
     }
     if (input.accountNumber && !input.ifsc) {
       throw new ApiError(HttpStatus.BAD_REQUEST, 'IFSC_REQUIRED', 'Enter the IFSC code for this account');
+    }
+    if (sameAsSentBack(current, input)) {
+      throw new ApiError(HttpStatus.CONFLICT, 'ACCOUNT_SENT_BACK', `Our finance team could not accept this account (${current!.reviewNote}). Enter a different account, or upload a cancelled cheque in the business name and contact partner support.`);
     }
     // A real branch, and its bank name when the partner left it blank.
     const branch = input.accountNumber && input.ifsc ? await this.ifsc.check(input.ifsc) : null;
