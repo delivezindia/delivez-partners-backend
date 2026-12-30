@@ -155,6 +155,29 @@ export class SettingsService {
     return this.get(storeId);
   }
 
+  /** The shop's payouts, newest first: what Delivez paid into its bank account and how it was worked out. */
+  async payouts(storeId: string) {
+    const rows = await this.prisma.settlement.findMany({ where: { storeId }, orderBy: [{ periodEnd: 'desc' }, { createdAt: 'desc' }], take: 52 });
+    const paid = rows.filter((r) => r.status === 'PAID');
+    return {
+      totalPaid: paid.reduce((s, r) => s + r.netPayable, 0),
+      lastPaidAt: paid[0]?.paidAt ?? null,
+      payouts: rows.map((r) => ({
+        id: r.id,
+        periodStart: r.periodStart,
+        periodEnd: r.periodEnd,
+        grossSales: r.grossSales,
+        commission: r.commission,
+        refunds: r.refunds,
+        adjustments: r.adjustments - r.penalties - r.codCollected,
+        netPayable: r.netPayable,
+        status: r.status,
+        utr: r.utr,
+        paidAt: r.paidAt,
+      })),
+    };
+  }
+
   async bank(storeId: string) {
     const store = await this.prisma.store.findUniqueOrThrow({ where: { id: storeId }, select: { partnerAccountId: true, settlementCycle: true, commissionPct: true } });
     const bank = await this.prisma.bankAccount.findFirst({ where: { partnerAccountId: store.partnerAccountId, isPrimary: true } });
@@ -169,6 +192,7 @@ export class SettingsService {
             bankName: bank.bankName,
             upiId: bank.upiId,
             verificationStatus: bank.verificationStatus,
+            reviewNote: bank.reviewNote,
             createdAt: bank.createdAt,
           }
         : null,

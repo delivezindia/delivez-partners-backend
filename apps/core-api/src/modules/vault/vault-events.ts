@@ -11,6 +11,8 @@
 //   refund           refund.confirmed        Dr 2100 / Cr 1030 (the refund comes out of the order's money)
 // Delivez Go (the rider fleet): rider.earning  Dr 5433 rider delivery payouts / Cr 2393 rider payouts payable.
 
+import { createHash } from 'node:crypto';
+
 export const GST_PCT = 18;
 
 export type VaultSource = 'now' | 'go';
@@ -176,4 +178,135 @@ export function riderEarning(t: RiderTaskRow, hub?: string): VaultFact {
       ...(hub ? { hub } : {}),
     },
   };
+}
+
+export interface StoreProfileRow {
+  id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  settlementCycle: string;
+  legalName: string;
+  gstin: string | null;
+  pan: string | null;
+  contactEmail: string | null;
+  /** Primary, VERIFIED bank account only; still encrypted (decrypted just before it is sent). */
+  accountNumberEnc: string | null;
+  ifsc: string | null;
+}
+
+const CYCLE_DAYS: Record<string, number> = { DAILY: 1, T_PLUS_1: 1, WEEKLY: 7 };
+
+/**
+ * Delivez Now: who the shop is, so Vault can set it up as a merchant (or check its merchant still matches).
+ * The key carries a short hash of the details, so a changed shop is sent again and an unchanged one never is.
+ * The bank account number stays encrypted in vault_sync (bankAccountNoEnc); send() decrypts it on the way out.
+ */
+export function merchantProfile(s: StoreProfileRow, now = new Date()): VaultFact {
+  const bank = s.accountNumberEnc && s.ifsc ? { bankAccountNoEnc: s.accountNumberEnc, ifsc: s.ifsc.toUpperCase() } : {};
+  const payload: Record<string, unknown> = {
+    business: 'now',
+    merchantId: s.id,
+    name: s.name.slice(0, 120),
+    legalName: s.legalName.slice(0, 160),
+    ...(s.gstin ? { gstin: s.gstin.toUpperCase() } : {}),
+    ...(s.pan ? { pan: s.pan.toUpperCase() } : {}),
+    ...(s.email || s.contactEmail ? { email: s.email || s.contactEmail } : {}),
+    ...(s.phone ? { phone: s.phone } : {}),
+    cycleDays: CYCLE_DAYS[s.settlementCycle] ?? 7,
+    ...bank,
+  };
+  const fp = createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 12);
+  return { key: `now:merchant:${s.id}:${fp}`, source: 'now', type: 'merchant.profile', occurredAt: now, payload };
+}
+
+/** One shop payout as Delivez Vault lists it (GET /integrations/merchant-payouts). Amounts are paise. */
+export interface VaultPayout {
+  id: number;
+  run: string | null;
+  merchantId: string;
+  paidOn: string;
+  utr: string;
+  periodFrom: string;
+  periodTo: string;
+  orders: number;
+  gross: number | null;
+  fees: number | null;
+  refunds: number | null;
+  adjustments: number | null;
+  reserveHeld: number | null;
+  reserveReleased: number | null;
+  amount: number;
+}
+
+/**
+ * The settlement row Delivez Now keeps for a payout Vault made to a shop (merchantId is the store id). The reserve
+ * Vault held back or released is counted in adjustments, so gross − commission − refunds + adjustments = net payable.
+ */
+export function settlementFromPayout(p: VaultPayout) {
+  const gross = p.gross ?? p.amount;
+  const commission = p.fees ?? 0;
+  const refunds = p.refunds ?? 0;
+  const adjustments = p.amount - gross + commission + refunds; // = adjustments − reserve held + reserve released
+  return {
+    vaultPayoutId: p.id,
+    storeId: p.merchantId,
+    periodStart: new Date(`${p.periodFrom}T00:00:00Z`),
+    periodEnd: new Date(`${p.periodTo}T00:00:00Z`),
+    grossSales: gross,
+    commission,
+    penalties: 0,
+    refunds,
+    adjustments,
+    codCollected: 0,
+    netPayable: p.amount,
+    status: 'PAID' as const,
+    utr: p.utr.slice(0, 60),
+    paidAt: new Date(`${p.paidOn}T00:00:00Z`),
+  };
+}
+
+export interface RiderBankRow {
+  riderCode: string;
+  accountHolderName: string;
+  /** Still encrypted; send() decrypts it on the way out. */
+  accountNumberEnc: string;
+  ifsc: string;
+}
+
+/**
+ * Delivez Go: a rider's payout account, once ops have verified it, so Vault can pay the rider's payouts into it.
+ * The key carries a short hash of the details: a changed account is sent again, an unchanged one never is.
+ */
+export function riderProfile(r: RiderBankRow, now = new Date()): VaultFact {
+  const payload = { riderId: r.riderCode, name: r.accountHolderName.slice(0, 120), bankAccountNoEnc: r.accountNumberEnc, ifsc: r.ifsc.toUpperCase() };
+  const fp = createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 12);
+  return { key: `go:rider-bank:${r.riderCode}:${fp}`, source: 'go', type: 'rider.profile', occurredAt: now, payload };
+}
+
+/** A rider whose payout the bank sent back, from Vault's GET /integrations/rider-returns. */
+export interface VaultRiderReturn {
+  riderId: string;
+  /** sha256 of "accountNumber|IFSC" (hex): Vault never sends the number back. */
+  account: string;
+  last4: string;
+  ifsc: string;
+  reason: string | null;
+  batch: string | null;
+  /** paise */
+  amount: number | null;
+  date: string | null;
+  newAccountWaiting: boolean;
+}
+
+/** How Vault names a bank account without the number. */
+export function accountFingerprint(accountNumber: string, ifsc: string) {
+  return createHash('sha256').update(`${accountNumber}|${ifsc.toUpperCase()}`).digest('hex');
+}
+
+/** What the rider (and ops) read on the account the bank sent a payout back from. */
+export function bounceNote(r: VaultRiderReturn) {
+  const amount = r.amount != null ? ` of ₹${(r.amount / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '';
+  const on = r.date ? ` on ${new Date(r.date + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}` : '';
+  return `Your bank sent back your payout${amount}${on}${r.reason ? ` (${r.reason})` : ''}. Enter a different bank account to be paid`.slice(0, 500);
 }

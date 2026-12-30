@@ -72,6 +72,12 @@ export class StoresController {
     return this.settings.removeHoliday(storeId, holidayId, actorOf(u, r));
   }
 
+  @Get('payouts')
+  @PartnerRoles('OWNER', 'ACCOUNTANT')
+  payouts(@Param('storeId', ParseUUIDPipe) storeId: string) {
+    return this.settings.payouts(storeId);
+  }
+
   @Get('bank-account')
   @PartnerRoles('OWNER', 'ACCOUNTANT')
   bank(@Param('storeId', ParseUUIDPipe) storeId: string) {

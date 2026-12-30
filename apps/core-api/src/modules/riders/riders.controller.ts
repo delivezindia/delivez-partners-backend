@@ -9,6 +9,7 @@ import { ALLOWED_UPLOAD_TYPES, MAX_UPLOAD_BYTES } from '../files/storage.service
 import { Apps, CurrentUser, Public } from '../identity/auth.decorators';
 import { AGENT_MODULES, DOC_TYPES, RIDER_OPTIONS, STEP_NAMES, STEPS, type StepName } from './rider-options';
 import { RiderRegistrationService } from './rider-registration.service';
+import { IFSC, RiderBankService } from './rider-bank.service';
 
 const docType = z.enum(DOC_TYPES, { errorMap: () => ({ message: `Unknown document. Use one of: ${DOC_TYPES.join(', ')}` }) });
 const presignSchema = z.object({
@@ -17,6 +18,11 @@ const presignSchema = z.object({
   size: z.number().int().positive().max(MAX_UPLOAD_BYTES, 'Files must be 10 MB or smaller'),
 });
 const attachSchema = z.object({ type: docType, fileKey: z.string().min(10).max(200) });
+const payoutSchema = z.object({
+  accountHolderName: z.string().trim().min(3, 'Enter the name on the bank account').max(120),
+  accountNumber: z.string().transform((s) => s.replace(/\s/g, '')).pipe(z.string().regex(/^\d{9,18}$/, 'Account number must be 9 to 18 digits')),
+  ifsc: z.string().transform((s) => s.trim().toUpperCase()).pipe(z.string().regex(IFSC, 'IFSC must look like HDFC0001234')),
+});
 const submitSchema = z.object({ consent: z.literal(true, { errorMap: () => ({ message: 'Please confirm accuracy and consent to continue.' }) }) });
 
 /**
@@ -31,7 +37,23 @@ const submitSchema = z.object({ consent: z.literal(true, { errorMap: () => ({ me
 @Apps('RIDER')
 @Controller('rider')
 export class RidersController {
-  constructor(private readonly reg: RiderRegistrationService) {}
+  constructor(
+    private readonly reg: RiderRegistrationService,
+    private readonly bank: RiderBankService,
+  ) {}
+
+  /** Where the rider is paid: the account entered here, and whether ops have checked it (PENDING | VERIFIED | REJECTED). */
+  @Get('payout-account')
+  payoutAccount(@CurrentUser() user: AuthUser) {
+    return this.bank.mine(user.userId);
+  }
+
+  /** Enter or change the payout account. It goes back to PENDING until ops check it against the bank proof. */
+  @Put('payout-account')
+  @ApiBody({ schema: zodToJsonSchema(payoutSchema) })
+  savePayoutAccount(@Body(new ZodValidationPipe(payoutSchema)) body: z.infer<typeof payoutSchema>, @CurrentUser() user: AuthUser, @Req() req: ApiRequest) {
+    return this.bank.save(user.userId, body, req.ip);
+  }
 
   /**
    * next = REGISTER (fill / fix the application) · STATUS (with ops, or rejected) · HOME (approved) · RESTRICTED (suspended).

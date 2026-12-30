@@ -1,25 +1,37 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { Prisma } from '@delivez/db';
+import { decryptSecret } from '../../common/crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
+  accountFingerprint,
+  bounceNote,
   codCollected,
   discountApplied,
+  merchantProfile,
   orderSettled,
   paymentCaptured,
   refundConfirmed,
+  settlementFromPayout,
   riderEarning,
+  riderProfile,
   type CodRow,
   type PaymentRow,
   type RefundRow,
+  type RiderBankRow,
   type RiderTaskRow,
   type SettleRow,
+  type StoreProfileRow,
   type VaultFact,
+  type VaultPayout,
+  type VaultRiderReturn,
   type VaultSource,
 } from './vault-events';
 
 const TICK_MS = 60_000;
 const BATCH = 200;
 const SEND_BATCH = 100;
+/** Shop details change rarely: look for changed ones every 10 minutes, not every minute. */
+const PROFILE_EVERY_MS = 10 * 60_000;
 /** Minutes to wait after the 1st, 2nd… failed attempt to reach Vault; after the last one the row is FAILED. */
 export const RETRY_MINUTES = [1, 5, 15, 60, 240, 240, 240, 240, 240, 240];
 
@@ -31,6 +43,13 @@ export interface VaultConfig {
   /** Only facts on or after this moment are sent (unset: everything, i.e. a full backfill). */
   from: Date | null;
 }
+
+/**
+ * A moment as the database's own clock reads it. Timestamps here are stored in UTC without a zone; a Date sent as a
+ * query value carries a zone, and Postgres would then read the stored times in the database's time zone (Asia/Kolkata
+ * on some servers), 5½ hours off. Sending the UTC wall time as plain text cast to timestamp compares like with like.
+ */
+export const utcStamp = (d: Date) => d.toISOString().slice(0, 23).replace('T', ' ');
 
 export function vaultConfig(env: NodeJS.ProcessEnv = process.env): VaultConfig | null {
   const url = (env.VAULT_URL ?? '').trim().replace(/\/+$/, '');
@@ -53,6 +72,21 @@ export function afterSend(attempts: number, res: { status: number; body: unknown
   return retryOrFail(attempts, why, now);
 }
 
+/**
+ * The body sent to Vault for a stored row. A merchant profile keeps the bank account number encrypted in vault_sync;
+ * it is decrypted only here. If it cannot be read the bank is left out, and Vault holds the profile as incomplete.
+ */
+export function outgoing(payload: Record<string, unknown>, decrypt: (enc: string) => string = decryptSecret) {
+  const { bankAccountNoEnc, ...rest } = payload;
+  if (typeof bankAccountNoEnc !== 'string') return rest;
+  try {
+    return { ...rest, bankAccountNo: decrypt(bankAccountNoEnc) };
+  } catch {
+    const { ifsc: _ifsc, ...noBank } = rest;
+    return noBank;
+  }
+}
+
 function retryOrFail(attempts: number, why: string, now: Date) {
   const wait = RETRY_MINUTES[attempts - 1];
   if (wait === undefined) return { status: 'FAILED', vaultStatus: null, lastError: `Gave up after ${attempts} attempts: ${why}`, sentAt: null, nextAt: now };
@@ -71,6 +105,10 @@ export class VaultSyncService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(VaultSyncService.name);
   private timer?: NodeJS.Timeout;
   private running = false;
+  private profilesAt = 0;
+  private payoutsAt = 0;
+  private riderBanksAt = 0;
+  private returnsAt = 0;
   readonly config = vaultConfig();
 
   constructor(private readonly prisma: PrismaService) {}
@@ -93,6 +131,16 @@ export class VaultSyncService implements OnModuleInit, OnModuleDestroy {
     try {
       const found = await this.collect();
       const sent = await this.send();
+      if (this.config.keys.now && Date.now() - this.payoutsAt >= PROFILE_EVERY_MS) {
+        this.payoutsAt = Date.now();
+        const got = await this.pullPayouts();
+        if (got.stored) this.logger.log(`Vault payouts: ${got.stored} new shop payouts stored`);
+      }
+      if (this.config.keys.go && Date.now() - this.returnsAt >= PROFILE_EVERY_MS) {
+        this.returnsAt = Date.now();
+        const got = await this.pullRiderReturns();
+        if (got.flagged) this.logger.log(`Vault rider returns: ${got.flagged} rider payout accounts sent back by the bank`);
+      }
       if (found || sent.tried) this.logger.log(`Vault sync: ${found} new, ${sent.sent} sent, ${sent.retry} to retry, ${sent.failed} failed`);
     } catch (e) {
       this.logger.error(`Vault sync failed: ${(e as Error).message}`);
@@ -111,7 +159,7 @@ export class VaultSyncService implements OnModuleInit, OnModuleDestroy {
       const pays = await this.prisma.$queryRaw<PaymentRow[]>`
         SELECT p.id, p."providerPaymentId", p.amount, p.method::text AS method, p."capturedAt", o."orderNumber", o."storeId", o."grandTotal", o.channel::text AS channel
         FROM payments p JOIN orders o ON o.id = p."orderId"
-        WHERE p.provider <> 'COD' AND p."capturedAt" IS NOT NULL AND NOT o."isTestOrder" AND p."capturedAt" >= ${from}
+        WHERE p.provider <> 'COD' AND p."capturedAt" IS NOT NULL AND NOT o."isTestOrder" AND p."capturedAt" >= ${utcStamp(from)}::timestamp
           AND NOT EXISTS (SELECT 1 FROM vault_sync v WHERE v.key = 'now:pay:' || p.id)
         ORDER BY p."capturedAt" LIMIT ${BATCH}`;
       facts.push(...pays.map(paymentCaptured));
@@ -120,7 +168,7 @@ export class VaultSyncService implements OnModuleInit, OnModuleDestroy {
         SELECT o.id, o."orderNumber", o."storeId", o."grandTotal", COALESCE(o."deliveredAt", o."completedAt", o."updatedAt") AS at, r."riderCode"
         FROM orders o LEFT JOIN delivery_tasks t ON t."orderId" = o.id LEFT JOIN riders r ON r.id = t."riderId"
         WHERE o."paymentMode" = 'COD' AND o."paymentStatus" = 'COD_COLLECTED' AND o."fulfilmentType" = 'DELIVERY' AND NOT o."isTestOrder"
-          AND COALESCE(o."deliveredAt", o."completedAt", o."updatedAt") >= ${from}
+          AND COALESCE(o."deliveredAt", o."completedAt", o."updatedAt") >= ${utcStamp(from)}::timestamp
           AND NOT EXISTS (SELECT 1 FROM vault_sync v WHERE v.key = 'now:cod:' || o.id)
         ORDER BY at LIMIT ${BATCH}`;
       facts.push(...cods.map((o) => codCollected(o, cfg.hub)));
@@ -129,8 +177,8 @@ export class VaultSyncService implements OnModuleInit, OnModuleDestroy {
       const done = await this.prisma.$queryRaw<SettleRow[]>`
         SELECT o.id, o."orderNumber", o."storeId", COALESCE(o."deliveredAt", o."completedAt") AS at, o."itemsSubtotal", o."deliveryFee", o."discountAmount", s."commissionPct"
         FROM orders o JOIN stores s ON s.id = o."storeId"
-        WHERE o.status IN ('DELIVERED', 'COMPLETED') AND NOT o."isTestOrder" AND COALESCE(o."deliveredAt", o."completedAt") >= ${from}
-          AND (o."returnWindowEndsAt" IS NULL OR o."returnWindowEndsAt" < ${now} OR o."returnWindowClosedAt" IS NOT NULL)
+        WHERE o.status IN ('DELIVERED', 'COMPLETED') AND NOT o."isTestOrder" AND COALESCE(o."deliveredAt", o."completedAt") >= ${utcStamp(from)}::timestamp
+          AND (o."returnWindowEndsAt" IS NULL OR o."returnWindowEndsAt" < ${utcStamp(now)}::timestamp OR o."returnWindowClosedAt" IS NOT NULL)
           AND NOT EXISTS (SELECT 1 FROM vault_sync v WHERE v.key = 'now:settle:' || o.id)
         ORDER BY at LIMIT ${BATCH}`;
       for (const o of done) {
@@ -142,10 +190,29 @@ export class VaultSyncService implements OnModuleInit, OnModuleDestroy {
       const refunds = await this.prisma.$queryRaw<RefundRow[]>`
         SELECT r.id, r.amount, r.reason, r."processedAt", o."orderNumber", o."storeId"
         FROM refunds r JOIN orders o ON o.id = r."orderId"
-        WHERE r.status = 'PROCESSED' AND r."paymentId" IS NOT NULL AND r."processedAt" IS NOT NULL AND NOT o."isTestOrder" AND r."processedAt" >= ${from}
+        WHERE r.status = 'PROCESSED' AND r."paymentId" IS NOT NULL AND r."processedAt" IS NOT NULL AND NOT o."isTestOrder" AND r."processedAt" >= ${utcStamp(from)}::timestamp
           AND NOT EXISTS (SELECT 1 FROM vault_sync v WHERE v.key = 'now:refund:' || r.id)
         ORDER BY r."processedAt" LIMIT ${BATCH}`;
       facts.push(...refunds.map(refundConfirmed));
+
+      // Shops, so Vault can set each up as a merchant. Only shops that have been submitted for review or are trading.
+      if (now.getTime() - this.profilesAt >= PROFILE_EVERY_MS) {
+        this.profilesAt = now.getTime();
+        const stores = await this.prisma.$queryRaw<StoreProfileRow[]>`
+          SELECT s.id, s.name, s.email, s.phone, s."settlementCycle", p."legalName", p.gstin, p.pan, p."contactEmail", b."accountNumberEnc", b.ifsc
+          FROM stores s JOIN partner_accounts p ON p.id = s."partnerAccountId"
+          LEFT JOIN LATERAL (
+            SELECT ba."accountNumberEnc", ba.ifsc FROM bank_accounts ba
+            WHERE ba."partnerAccountId" = p.id AND ba."isPrimary" AND ba."verificationStatus" = 'VERIFIED' AND ba."accountNumberEnc" IS NOT NULL
+            ORDER BY ba."createdAt" DESC LIMIT 1
+          ) b ON true
+          WHERE s.status::text IN ('UNDER_REVIEW', 'LIVE', 'LIMITED', 'PAUSED')`;
+        const fresh = stores.map((x) => merchantProfile(x, now));
+        const known = fresh.length
+          ? new Set((await this.prisma.vaultSync.findMany({ where: { key: { in: fresh.map((f) => f.key) } }, select: { key: true } })).map((r) => r.key))
+          : new Set<string>();
+        facts.push(...fresh.filter((f) => !known.has(f.key)));
+      }
     }
 
     if (cfg.keys.go) {
@@ -153,10 +220,24 @@ export class VaultSyncService implements OnModuleInit, OnModuleDestroy {
         SELECT t.id, t.source::text AS source, r."riderCode", t."riderEarning" AS earning, COALESCE(t."deliveredAt", t."updatedAt") AS at, o."orderNumber"
         FROM delivery_tasks t JOIN riders r ON r.id = t."riderId" LEFT JOIN orders o ON o.id = t."orderId"
         WHERE t."riderEarning" IS NOT NULL AND t."riderEarning" > 0 AND t.status IN ('DELIVERED', 'FAILED') AND NOT COALESCE(o."isTestOrder", false)
-          AND COALESCE(t."deliveredAt", t."updatedAt") >= ${from}
+          AND COALESCE(t."deliveredAt", t."updatedAt") >= ${utcStamp(from)}::timestamp
           AND NOT EXISTS (SELECT 1 FROM vault_sync v WHERE v.key = 'go:rider:' || t.id)
         ORDER BY at LIMIT ${BATCH}`;
       facts.push(...tasks.map((t) => riderEarning(t, cfg.hub)));
+
+      // Riders' payout accounts that ops have verified, so Vault pays the riders into them.
+      if (now.getTime() - this.riderBanksAt >= PROFILE_EVERY_MS) {
+        this.riderBanksAt = now.getTime();
+        const banks = await this.prisma.$queryRaw<RiderBankRow[]>`
+          SELECT r."riderCode", b."accountHolderName", b."accountNumberEnc", b.ifsc
+          FROM rider_bank_accounts b JOIN riders r ON r.id = b."riderId"
+          WHERE b.status = 'VERIFIED'`;
+        const fresh = banks.map((x) => riderProfile(x, now));
+        const known = fresh.length
+          ? new Set((await this.prisma.vaultSync.findMany({ where: { key: { in: fresh.map((f) => f.key) } }, select: { key: true } })).map((r) => r.key))
+          : new Set<string>();
+        facts.push(...fresh.filter((f) => !known.has(f.key)));
+      }
     }
 
     if (!facts.length) return 0;
@@ -181,7 +262,8 @@ export class VaultSyncService implements OnModuleInit, OnModuleDestroy {
     const tally = { tried: rows.length, sent: 0, retry: 0, failed: 0 };
     for (const row of rows) {
       const key = cfg.keys[row.source as VaultSource];
-      const { occurredAt, ...payload } = row.payload as Record<string, unknown>;
+      const { occurredAt, ...stored } = row.payload as Record<string, unknown>;
+      const payload = outgoing(stored);
       let res: { status: number; body: unknown } | { error: string };
       if (!key) res = { status: 401, body: { error: { code: 'NO_KEY', message: `VAULT_KEY_${row.source.toUpperCase()} is not set` } } };
       else {
@@ -205,6 +287,69 @@ export class VaultSyncService implements OnModuleInit, OnModuleDestroy {
       else tally.failed++;
     }
     return tally;
+  }
+
+  /**
+   * Reads the shop payouts Vault has made since the newest one stored here, into settlements (one row per payout,
+   * keyed by the Vault id). Payouts to merchant ids that are not stores here are left out.
+   */
+  async pullPayouts(fetcher: typeof fetch = fetch) {
+    const cfg = this.config!;
+    const key = cfg.keys.now;
+    if (!key) return { read: 0, stored: 0 };
+    const top = await this.prisma.settlement.aggregate({ _max: { vaultPayoutId: true } });
+    let after = top._max.vaultPayoutId ?? 0;
+    let read = 0;
+    let stored = 0;
+    for (let page = 0; page < 20; page++) {
+      const r = await fetcher(`${cfg.url}/integrations/merchant-payouts?after=${after}&limit=100`, { headers: { accept: 'application/json', 'x-api-key': key }, signal: AbortSignal.timeout(20_000) });
+      if (!r.ok) throw new Error(`Vault payouts: HTTP ${r.status}`);
+      const body = (await r.json()) as { payouts: VaultPayout[]; next: number; more: boolean };
+      read += body.payouts.length;
+      const ids = [...new Set(body.payouts.map((p) => p.merchantId))];
+      const stores = ids.length ? new Set((await this.prisma.store.findMany({ where: { id: { in: ids } }, select: { id: true } })).map((x) => x.id)) : new Set<string>();
+      const rows = body.payouts.filter((p) => stores.has(p.merchantId)).map(settlementFromPayout);
+      if (rows.length) stored += (await this.prisma.settlement.createMany({ data: rows, skipDuplicates: true })).count;
+      if (!body.more || body.next <= after) break;
+      after = body.next;
+    }
+    return { read, stored };
+  }
+
+  /**
+   * Reads the riders whose payout Vault's bank sent back. If the account it names (by fingerprint) is still the
+   * rider's verified account here, it is marked not accepted with the reason, so the rider app asks for a different
+   * one and it is no longer sent to Vault. An account the rider has already changed is left alone.
+   */
+  async pullRiderReturns(fetcher: typeof fetch = fetch, now = new Date()) {
+    const cfg = this.config!;
+    const key = cfg.keys.go;
+    if (!key) return { read: 0, flagged: 0 };
+    const r = await fetcher(`${cfg.url}/integrations/rider-returns`, { headers: { accept: 'application/json', 'x-api-key': key }, signal: AbortSignal.timeout(20_000) });
+    if (!r.ok) throw new Error(`Vault rider returns: HTTP ${r.status}`);
+    const { returned } = (await r.json()) as { returned: VaultRiderReturn[] };
+    if (!returned.length) return { read: 0, flagged: 0 };
+    const riders = await this.prisma.rider.findMany({ where: { riderCode: { in: returned.map((x) => x.riderId) } }, select: { riderCode: true, bankAccount: true } });
+    const byCode = new Map(riders.map((x) => [x.riderCode, x.bankAccount]));
+    let flagged = 0;
+    for (const x of returned) {
+      const b = byCode.get(x.riderId);
+      if (!b || b.status !== 'VERIFIED') continue;
+      let number: string;
+      try {
+        number = decryptSecret(b.accountNumberEnc);
+      } catch {
+        continue;
+      }
+      if (accountFingerprint(number, b.ifsc) !== x.account) continue;
+      const note = bounceNote(x);
+      await this.prisma.$transaction([
+        this.prisma.riderBankAccount.update({ where: { id: b.id }, data: { status: 'REJECTED', reviewNote: note, reviewedById: null, reviewedAt: now } }),
+        this.prisma.auditLog.create({ data: { actorType: 'SYSTEM', entity: 'RiderBankAccount', entityId: b.id, action: 'STATUS_CHANGE', before: { status: b.status }, after: { status: 'REJECTED', note, vaultBatch: x.batch } } }),
+      ]);
+      flagged++;
+    }
+    return { read: returned.length, flagged };
   }
 
   /** Counts by status and the latest problems, for the admin screen. */

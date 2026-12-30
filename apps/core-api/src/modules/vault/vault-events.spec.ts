@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { codCollected, commissionOn, discountApplied, gstInside, orderSettled, paymentCaptured, refundConfirmed, riderEarning } from './vault-events';
-import { afterSend, RETRY_MINUTES, vaultConfig } from './vault-sync.service';
+import { encryptSecret } from '../../common/crypto';
+import { accountFingerprint, bounceNote, codCollected, commissionOn, discountApplied, gstInside, merchantProfile, orderSettled, paymentCaptured, refundConfirmed, riderEarning, riderProfile, settlementFromPayout } from './vault-events';
+import { afterSend, outgoing, RETRY_MINUTES, utcStamp, vaultConfig, VaultSyncService } from './vault-sync.service';
 
 const at = new Date('2026-12-18T10:00:00Z');
 const order = { id: 'o-1', orderNumber: 'DEL-10001', storeId: 's-1', at, itemsSubtotal: 50000, deliveryFee: 3000, discountAmount: 0, commissionPct: 10 };
 
 describe('Delivez Now and Go → Vault events', () => {
+  it('compares times as UTC wall time, whatever the database time zone', () => {
+    assert.equal(utcStamp(new Date('2026-12-30T08:58:03.466Z')), '2026-12-30 08:58:03.466');
+    assert.equal(utcStamp(new Date('2026-12-30T14:28:03.466+05:30')), '2026-12-30 08:58:03.466');
+  });
+
   it('works Delivez’s GST out of a GST-inclusive fee, to the paisa', () => {
     assert.deepEqual(gstInside(3000), { taxable: 2542, gst: 458 });
     assert.deepEqual(gstInside(0), { taxable: 0, gst: 0 });
@@ -81,5 +87,104 @@ describe('Vault sync rules', () => {
     assert.equal(r.nextAt.getTime() - at.getTime(), 60_000);
     assert.equal(afterSend(2, { status: 503, body: null }, at).status, 'RETRY');
     assert.equal(afterSend(RETRY_MINUTES.length + 1, { status: 503, body: null }, at).status, 'FAILED');
+  });
+
+  it('a shop is sent as a merchant profile, with the bank number encrypted until it leaves', () => {
+    const shop = { id: 's-1', name: 'Fresh Mart', email: null, phone: '9876543210', settlementCycle: 'WEEKLY', legalName: 'Fresh Mart LLP', gstin: '29abcde1234f1z5', pan: null, contactEmail: 'acc@fresh.in', accountNumberEnc: encryptSecret('001234567890'), ifsc: 'hdfc0001234' };
+    const f = merchantProfile(shop, at);
+    assert.equal(f.type, 'merchant.profile');
+    assert.match(f.key, /^now:merchant:s-1:[0-9a-f]{12}$/);
+    assert.equal(JSON.stringify(f.payload).includes('001234567890'), false);
+    assert.deepEqual(outgoing(f.payload!), { business: 'now', merchantId: 's-1', name: 'Fresh Mart', legalName: 'Fresh Mart LLP', gstin: '29ABCDE1234F1Z5', email: 'acc@fresh.in', phone: '9876543210', cycleDays: 7, ifsc: 'HDFC0001234', bankAccountNo: '001234567890' });
+    // Same details, same key (sent once); changed details, new key (sent again).
+    assert.equal(merchantProfile(shop, new Date()).key, f.key);
+    assert.notEqual(merchantProfile({ ...shop, settlementCycle: 'DAILY' }, at).key, f.key);
+    // No verified bank: no bank details at all.
+    const nb = merchantProfile({ ...shop, accountNumberEnc: null }, at);
+    assert.equal('ifsc' in nb.payload!, false);
+    // A number that cannot be decrypted is left out together with its IFSC.
+    assert.deepEqual(Object.keys(outgoing({ merchantId: 's-1', bankAccountNoEnc: 'v1.broken', ifsc: 'X' })), ['merchantId']);
+  });
+
+  it('a payout from Vault becomes a paid settlement for the shop, the reserve counted in adjustments', () => {
+    const p = { id: 41, run: 'STL-00012', merchantId: 's-1', paidOn: '2026-12-29', utr: 'UTR123', periodFrom: '2026-12-22', periodTo: '2026-12-28', orders: 3, gross: 500000, fees: 35400, refunds: 10000, adjustments: 0, reserveHeld: 22730, reserveReleased: 0, amount: 431870 };
+    const r = settlementFromPayout(p);
+    assert.equal(r.vaultPayoutId, 41);
+    assert.equal(r.storeId, 's-1');
+    assert.equal(r.status, 'PAID');
+    assert.equal(r.utr, 'UTR123');
+    assert.equal(r.periodStart.toISOString().slice(0, 10), '2026-12-22');
+    assert.equal(r.paidAt.toISOString().slice(0, 10), '2026-12-29');
+    assert.equal(r.adjustments, -22730);
+    assert.equal(r.grossSales - r.commission - r.refunds + r.adjustments, r.netPayable);
+  });
+
+  it('reads payouts page by page after the newest one stored, and keeps only its own stores', async () => {
+    const stored: unknown[] = [];
+    const prisma = {
+      settlement: {
+        aggregate: async () => ({ _max: { vaultPayoutId: 7 } }),
+        createMany: async ({ data }: { data: unknown[] }) => { stored.push(...data); return { count: data.length }; },
+      },
+      store: { findMany: async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.filter((x) => x.startsWith('s-')).map((id) => ({ id })) },
+    };
+    const pay = (id: number, merchantId: string) => ({ id, run: 'STL-1', merchantId, paidOn: '2026-12-29', utr: 'U' + id, periodFrom: '2026-12-22', periodTo: '2026-12-28', orders: 1, gross: 1000, fees: 100, refunds: 0, adjustments: 0, reserveHeld: 0, reserveReleased: 0, amount: 900 });
+    const asked: string[] = [];
+    const pages: Record<string, unknown> = { '7': { payouts: [pay(8, 's-1'), pay(9, 'other')], next: 9, more: true }, '9': { payouts: [pay(10, 's-2')], next: 10, more: false } };
+    const fetcher = (async (url: string, init: { headers: Record<string, string> }) => {
+      asked.push(url);
+      assert.equal(init.headers['x-api-key'], 'k-now');
+      const after = new URL(url).searchParams.get('after')!;
+      return { ok: true, status: 200, json: async () => pages[after] };
+    }) as unknown as typeof fetch;
+    const svc = new VaultSyncService(prisma as never);
+    (svc as unknown as { config: unknown }).config = { url: 'https://vault.test/v1', keys: { now: 'k-now' }, hub: 'BLR-KRM', from: null };
+    const got = await svc.pullPayouts(fetcher);
+    assert.deepEqual(got, { read: 3, stored: 2 });
+    assert.deepEqual(asked.map((u) => new URL(u).searchParams.get('after')), ['7', '9']);
+    assert.deepEqual(stored.map((r) => (r as { vaultPayoutId: number }).vaultPayoutId), [8, 10]);
+  });
+
+  it('a verified rider account is sent as rider.profile, the number encrypted until it leaves', () => {
+    const row = { riderCode: 'DZR-00421', accountHolderName: 'Ravi Kumar', accountNumberEnc: encryptSecret('123456789012'), ifsc: 'sbin0001234' };
+    const f = riderProfile(row, at);
+    assert.equal(f.source, 'go');
+    assert.equal(f.type, 'rider.profile');
+    assert.match(f.key, /^go:rider-bank:DZR-00421:[0-9a-f]{12}$/);
+    assert.equal(JSON.stringify(f.payload).includes('123456789012'), false);
+    assert.deepEqual(outgoing(f.payload!), { riderId: 'DZR-00421', name: 'Ravi Kumar', ifsc: 'SBIN0001234', bankAccountNo: '123456789012' });
+    assert.equal(riderProfile(row, new Date()).key, f.key, 'unchanged: sent once');
+    assert.notEqual(riderProfile({ ...row, ifsc: 'HDFC0001234' }, at).key, f.key, 'changed: sent again');
+  });
+
+  it('a payout the bank sent back marks that verified account not accepted, with the reason; a changed account is left alone', async () => {
+    const ret = (riderId: string, acc: string, ifsc: string) => ({ riderId, account: accountFingerprint(acc, ifsc), last4: acc.slice(-4), ifsc, reason: 'Account closed', batch: 'RPO-00180', amount: 100000, date: '2026-12-30', newAccountWaiting: false });
+    assert.equal(bounceNote(ret('DZR-1', '1234', 'SBIN0001234')), 'Your bank sent back your payout of ₹1,000.00 on 30 Dec 2026 (Account closed). Enter a different bank account to be paid');
+    assert.equal(bounceNote({ ...ret('DZR-1', '1234', 'SBIN0001234'), amount: null, date: null, reason: null }), 'Your bank sent back your payout. Enter a different bank account to be paid');
+    const acct = (id: string, number: string, ifsc: string, status = 'VERIFIED') => ({ id, accountNumberEnc: encryptSecret(number), ifsc, status });
+    const updates: { where: { id: string }; data: { status: string; reviewNote: string } }[] = [];
+    const audits: unknown[] = [];
+    const prisma = {
+      rider: { findMany: async () => [
+        { riderCode: 'DZR-A', bankAccount: acct('b-a', '300040005000', 'SBIN0007777') },
+        { riderCode: 'DZR-B', bankAccount: acct('b-b', '999900001111', 'ICIC0000999') }, // already changed to another account
+        { riderCode: 'DZR-C', bankAccount: acct('b-c', '600070008000', 'HDFC0001111', 'PENDING') }, // a new one being checked
+      ] },
+      riderBankAccount: { update: (q: (typeof updates)[number]) => { updates.push(q); return q; } },
+      auditLog: { create: (q: unknown) => { audits.push(q); return q; } },
+      $transaction: async (ops: unknown[]) => ops,
+    };
+    const body = { returned: [ret('DZR-A', '300040005000', 'SBIN0007777'), ret('DZR-B', '123412341234', 'SBIN0001234'), ret('DZR-C', '600070008000', 'HDFC0001111'), ret('DZR-Z', '1', 'SBIN0001234')] };
+    const fetcher = (async (url: string, init: { headers: Record<string, string> }) => {
+      assert.equal(new URL(url).pathname, '/v1/integrations/rider-returns');
+      assert.equal(init.headers['x-api-key'], 'k-go');
+      return { ok: true, status: 200, json: async () => body };
+    }) as unknown as typeof fetch;
+    const svc = new VaultSyncService(prisma as never);
+    (svc as unknown as { config: unknown }).config = { url: 'https://vault.test/v1', keys: { go: 'k-go' }, hub: 'BLR-KRM', from: null };
+    assert.deepEqual(await svc.pullRiderReturns(fetcher, at), { read: 4, flagged: 1 });
+    assert.deepEqual(updates.map((u) => [u.where.id, u.data.status]), [['b-a', 'REJECTED']]);
+    assert.match(updates[0].data.reviewNote, /sent back your payout of ₹1,000\.00/);
+    assert.equal(audits.length, 1);
   });
 });

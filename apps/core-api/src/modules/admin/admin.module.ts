@@ -8,10 +8,11 @@ import { AdminPlatformService } from './admin-platform.service';
 import { AdminGuard } from './admin.guard';
 import { AdminService } from './admin.service';
 import { StoreLifecycleService } from './store-lifecycle.service';
+import { ShopBankService } from './shop-bank.service';
 
 @Module({
   imports: [OnboardingModule],
   controllers: [AdminController, AdminPlatformController, AdminGeoController],
-  providers: [AdminGuard, AdminService, AdminPlatformService, AdminGeoService, StoreLifecycleService],
+  providers: [AdminGuard, AdminService, AdminPlatformService, AdminGeoService, StoreLifecycleService, ShopBankService],
 })
 export class AdminModule {}

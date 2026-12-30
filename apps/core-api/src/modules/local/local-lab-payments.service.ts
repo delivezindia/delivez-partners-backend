@@ -6,6 +6,7 @@ import { LabBookingsService, type CreateBookingInput } from '../lab-bookings/lab
 import { PAYMENT_WINDOW_MINUTES } from '../orders/orders.service';
 import { PaymentsService, type CheckoutParams } from '../payments/payments.service';
 import { RazorpayError, type RzpPayment } from '../payments/razorpay.client';
+import { refundsHeld } from '../vault/vault-stop';
 
 const TICK_MS = 30_000;
 const PREFER: Partial<Record<PaymentMode, string>> = { UPI: 'upi', CARD: 'card', NETBANKING: 'netbanking' };
@@ -182,8 +183,12 @@ export class LocalLabPaymentsService implements OnModuleInit, OnModuleDestroy {
 
   async processRefunds() {
     const rows = await this.prisma.labPayment.findMany({ where: { status: 'REFUND_PENDING', providerPaymentId: { not: null } }, take: 20, orderBy: { updatedAt: 'asc' } });
+    // Delivez Vault's emergency stop: new refunds wait while finance has refunds suspended; sent ones are still polled.
+    const stop = rows.some((lp) => !lp.providerRefundId) ? await refundsHeld() : null;
+    if (stop?.held) this.logger.warn(`Holding ${rows.filter((lp) => !lp.providerRefundId).length} new lab refunds: ${stop.reason}`);
     for (const lp of rows) {
       const pid = lp.providerPaymentId!;
+      if (!lp.providerRefundId && stop?.held) continue;
       try {
         if (!lp.providerRefundId) {
           const out = await this.payments.rzp.refund(pid, Math.min(lp.refundAmount || lp.amount, lp.amount), { labPaymentId: lp.id, reason: (lp.failureReason ?? 'Lab booking refund').slice(0, 200) });

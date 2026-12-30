@@ -739,6 +739,10 @@ model BankAccount {
   pennyDropRef       String?
   nameMatchScore     Float?
   isPrimary          Boolean                @default(true)
+  /// Finance's check when the name did not match well enough (PENNY_DROP_PENDING → VERIFIED or FAILED).
+  reviewNote         String?
+  reviewedById       String?
+  reviewedAt         DateTime?
   createdAt          DateTime               @default(now())
 
   settlements Settlement[]
@@ -1731,6 +1735,8 @@ model Rider {
   shifts       RiderShift[]
   /// The company vehicle ops assigned (riders whose application says COMPANY_PROVIDED).
   fleetVehicle FleetVehicle?     @relation("FleetVehicleRider")
+  /// Where the rider is paid. Ops check it against the rider's bank proof; once verified it is sent to Delivez Vault.
+  bankAccount  RiderBankAccount?
 
   @@index([cityId, isOnline])
   @@map("riders")
@@ -1844,6 +1850,26 @@ enum RiderDocumentType {
   GOV_ID
   PAN
   ADDRESS_PROOF
+}
+
+/// A rider's payout account, entered in the rider app. Changing it sets it back to PENDING until ops check it again.
+model RiderBankAccount {
+  id                 String    @id @default(uuid())
+  riderId            String    @unique
+  rider              Rider     @relation(fields: [riderId], references: [id], onDelete: Cascade)
+  accountHolderName  String
+  accountNumberEnc   String // AES-256-GCM (common/crypto)
+  accountNumberLast4 String
+  ifsc               String
+  status             String    @default("PENDING") // PENDING | VERIFIED | REJECTED
+  reviewNote         String?
+  reviewedById       String?
+  reviewedAt         DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([status])
+  @@map("rider_bank_accounts")
 }
 
 model RiderApplication {
@@ -2168,6 +2194,8 @@ model Settlement {
   paidAt        DateTime?
   failureReason String?
   statementUrl  String?
+  /// The payout id in Delivez Vault (finance pays the shops); set on settlements read from Vault.
+  vaultPayoutId Int?             @unique
   createdAt     DateTime         @default(now())
 
   lines SettlementLine[]

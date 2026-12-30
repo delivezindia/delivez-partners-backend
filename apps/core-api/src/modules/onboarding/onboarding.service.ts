@@ -283,6 +283,7 @@ export class OnboardingService {
             upiId: bank.upiId,
             verificationStatus: bank.verificationStatus,
             nameMatchScore: bank.nameMatchScore,
+            reviewNote: bank.reviewNote,
           }
         : null,
       pharmacist: pharmacist

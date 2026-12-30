@@ -4,6 +4,7 @@ import { ApiError } from '../../common/api-exception.filter';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OrdersService, PAYMENT_WINDOW_MINUTES } from '../orders/orders.service';
 import { RazorpayClient, RazorpayError, type RzpPayment } from './razorpay.client';
+import { refundsHeld } from '../vault/vault-stop';
 
 const TICK_MS = 30_000;
 const METHOD: Record<string, PaymentMode> = { upi: 'UPI', card: 'CARD', netbanking: 'NETBANKING', wallet: 'WALLET' };
@@ -185,8 +186,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       take: 20,
       orderBy: { createdAt: 'asc' },
     });
+    // Delivez Vault's emergency stop: new refunds wait while finance has refunds suspended; sent ones are still polled.
+    const stop = rows.some((r) => !r.providerRefundId) ? await refundsHeld() : null;
+    if (stop?.held) this.logger.warn(`Holding ${rows.filter((r) => !r.providerRefundId).length} new refunds: ${stop.reason}`);
     for (const r of rows) {
       const pid = r.payment!.providerPaymentId!;
+      if (!r.providerRefundId && stop?.held) continue;
       try {
         if (!r.providerRefundId) {
           const out = await this.rzp.refund(pid, r.amount, { orderId: r.orderId, reason: r.reason.slice(0, 200) });

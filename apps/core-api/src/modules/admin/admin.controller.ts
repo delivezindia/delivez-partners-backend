@@ -7,6 +7,7 @@ import { ZodQuery } from '../../common/zod-query';
 import { Apps } from '../identity/auth.decorators';
 import { AdminGuard, AdminRoles, CurrentAdmin, ROLES, type AdminContext } from './admin.guard';
 import { AdminService } from './admin.service';
+import { ShopBankService } from './shop-bank.service';
 import { StoreLifecycleService, type LifecycleAction } from './store-lifecycle.service';
 
 const STORE_STATUSES = ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'LIVE', 'LIMITED', 'PAUSED', 'SUSPENDED', 'REJECTED', 'CLOSED'] as const;
@@ -30,6 +31,8 @@ const verifySchema = z.object({
 });
 const rejectSchema = z.object({ reason: z.string().trim().min(5, 'Tell the partner what to fix (5+ characters)').max(300) });
 const reasonSchema = z.object({ reason: z.string().trim().max(500).optional() });
+const bankListQuery = z.object({ status: z.enum(['PENDING', 'VERIFIED', 'FAILED']).optional() });
+const bankRejectSchema = z.object({ note: z.string().trim().min(5, 'Tell the shop what is wrong (5+ characters)').max(300) });
 
 const ACTIONS: Record<string, { action: LifecycleAction; roles: typeof ROLES.READ }> = {
   'start-review': { action: 'START_REVIEW', roles: ROLES.APPROVE_STORES },
@@ -52,7 +55,42 @@ export class AdminController {
   constructor(
     private readonly admin: AdminService,
     private readonly lifecycle: StoreLifecycleService,
+    private readonly shopBank: ShopBankService,
   ) {}
+
+  /** Shop bank accounts; status=PENDING for the ones whose name did not match and need a check. */
+  @Get('shop-bank-accounts')
+  shopBankAccounts(@ZodQuery(bankListQuery) q: z.infer<typeof bankListQuery>, @CurrentAdmin() admin: AdminContext) {
+    return this.shopBank.list(admin, q.status);
+  }
+
+  /** The shop's account with the full number, to compare with the bank proof (audited). */
+  @Get('stores/:storeId/bank-account')
+  @AdminRoles(...ROLES.VERIFY_BANK)
+  storeBankAccount(@Param('storeId', ParseUUIDPipe) storeId: string, @CurrentAdmin() admin: AdminContext, @Req() req: ApiRequest) {
+    return this.shopBank.get(admin, storeId, req.ip);
+  }
+
+  /** It matches the bank proof: verified, so Delivez Vault can pay the shop into it. */
+  @Post('stores/:storeId/bank-account/verify')
+  @HttpCode(200)
+  @AdminRoles(...ROLES.VERIFY_BANK)
+  verifyStoreBank(@Param('storeId', ParseUUIDPipe) storeId: string, @CurrentAdmin() admin: AdminContext, @Req() req: ApiRequest) {
+    return this.shopBank.review(admin, storeId, 'VERIFIED', undefined, { ip: req.ip, correlationId: req.correlationId });
+  }
+
+  /** It does not match: the owner sees the note and enters the account again. */
+  @Post('stores/:storeId/bank-account/reject')
+  @HttpCode(200)
+  @AdminRoles(...ROLES.VERIFY_BANK)
+  rejectStoreBank(
+    @Param('storeId', ParseUUIDPipe) storeId: string,
+    @Body(new ZodValidationPipe(bankRejectSchema)) body: z.infer<typeof bankRejectSchema>,
+    @CurrentAdmin() admin: AdminContext,
+    @Req() req: ApiRequest,
+  ) {
+    return this.shopBank.review(admin, storeId, 'FAILED', body.note, { ip: req.ip, correlationId: req.correlationId });
+  }
 
   @Get('dashboard')
   dashboard(@CurrentAdmin() admin: AdminContext) {
