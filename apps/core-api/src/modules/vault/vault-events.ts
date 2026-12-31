@@ -220,6 +220,53 @@ export function merchantProfile(s: StoreProfileRow, now = new Date()): VaultFact
   return { key: `now:merchant:${s.id}:${fp}`, source: 'now', type: 'merchant.profile', occurredAt: now, payload };
 }
 
+/** What a shop is owed but not yet paid, as Delivez Vault works it out (GET /integrations/merchant-balance/:id). Paise. */
+export interface VaultBalance {
+  merchantId: string;
+  status: string;
+  cycleDays: number;
+  asOf: string;
+  payableNow: { orders: number; gross: number; fees: number; refunds: number; adjustments: number; reserveHeld: number; reserveReleased: number; amount: number };
+  notYetDue: { prepaid: number; cod: number; prepaidFrom: string | null };
+  onHold: number;
+  reserve: { held: number; nextReleaseOn: string | null };
+  inRun: { number: string; status: string; amount: number } | null;
+  bankChangePending: boolean;
+}
+
+/**
+ * The shop's next payout in its own words (Settings → Payouts). `state` says what happens next:
+ * PAYING (finance has it in a payment being approved or sent) · DUE (money is ready for the next payment) ·
+ * WAITING (nothing ready yet, money still inside the payout cycle) · NONE (nothing owed) · SETTING_UP (finance has
+ * not yet approved the shop as a merchant) · BANK_CHANGE (paused until finance approves the new account).
+ */
+export function nextPayoutView(b: VaultBalance | 'NOT_SET_UP' | null) {
+  if (b === null) return { state: 'OFF' as const };
+  if (b === 'NOT_SET_UP') return { state: 'SETTING_UP' as const };
+  const p = b.payableNow;
+  const state =
+    b.status !== 'ACTIVE' ? 'SETTING_UP'
+    : b.inRun ? 'PAYING'
+    : b.bankChangePending && p.amount > 0 ? 'BANK_CHANGE'
+    : p.amount > 0 ? 'DUE'
+    : b.notYetDue.prepaid + b.notYetDue.cod > 0 ? 'WAITING'
+    : 'NONE';
+  return {
+    state: state as 'SETTING_UP' | 'PAYING' | 'BANK_CHANGE' | 'DUE' | 'WAITING' | 'NONE',
+    asOf: b.asOf,
+    cycleDays: b.cycleDays,
+    /** In a payment finance has started (approved or awaiting approval); paid in the next few working days. */
+    paying: b.inRun ? { amount: b.inRun.amount, approved: b.inRun.status === 'APPROVED' } : null,
+    /** Ready to be paid in the next payment: sales minus commission and fees, refunds, adjustments and reserve. */
+    due: { amount: p.amount, orders: p.orders, sales: p.gross, fees: p.fees, refunds: p.refunds, adjustments: p.adjustments, reserveHeld: p.reserveHeld, reserveReleased: p.reserveReleased },
+    /** Online payments still inside the payout cycle (ready from `from`) and cash a rider collected, not yet banked. */
+    notYetDue: { online: b.notYetDue.prepaid, from: b.notYetDue.prepaidFrom, cash: b.notYetDue.cod },
+    /** Held while a customer dispute or chargeback about those orders is open. */
+    onHold: b.onHold,
+    reserve: b.reserve,
+  };
+}
+
 /** One shop payout as Delivez Vault lists it (GET /integrations/merchant-payouts). Amounts are paise. */
 export interface VaultPayout {
   id: number;

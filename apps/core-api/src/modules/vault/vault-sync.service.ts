@@ -20,6 +20,7 @@ import {
   type RiderBankRow,
   type RiderTaskRow,
   type SettleRow,
+  type VaultBalance,
   type StoreProfileRow,
   type VaultFact,
   type VaultPayout,
@@ -314,6 +315,19 @@ export class VaultSyncService implements OnModuleInit, OnModuleDestroy {
       after = body.next;
     }
     return { read, stored };
+  }
+
+  /**
+   * What one shop is owed but not yet paid, read live from Vault for the shop's Payouts card. null when Vault is not
+   * connected; NOT_SET_UP when Vault does not know the shop yet (it is set up from the shop's first merchant.profile).
+   */
+  async merchantBalance(storeId: string, fetcher: typeof fetch = fetch): Promise<VaultBalance | 'NOT_SET_UP' | null> {
+    const key = this.config?.keys.now;
+    if (!this.config || !key) return null;
+    const r = await fetcher(`${this.config.url}/integrations/merchant-balance/${encodeURIComponent(storeId)}`, { headers: { accept: 'application/json', 'x-api-key': key }, signal: AbortSignal.timeout(8_000) });
+    if (r.status === 404) return 'NOT_SET_UP';
+    if (!r.ok) throw new Error(`Vault balance: HTTP ${r.status}`);
+    return (await r.json()) as VaultBalance;
   }
 
   /**

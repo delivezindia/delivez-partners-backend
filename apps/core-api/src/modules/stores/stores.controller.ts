@@ -8,6 +8,8 @@ import { Apps, CurrentUser } from '../identity/auth.decorators';
 import { OnboardingService, type Actor } from '../onboarding/onboarding.service';
 import type { StoreAccess } from '../partners/partner-access.service';
 import { CurrentStore, PartnerRoles, StoreAccessGuard } from '../partners/store-access.guard';
+import { nextPayoutView } from '../vault/vault-events';
+import { VaultSyncService } from '../vault/vault-sync.service';
 import { SettingsService } from './settings.service';
 import {
   holidaySchema,
@@ -38,6 +40,7 @@ export class StoresController {
     private readonly staff: StaffService,
     private readonly onboarding: OnboardingService,
     private readonly reviews: ReviewsService,
+    private readonly vault: VaultSyncService,
   ) {}
 
   // Settings -----------------------------------------------------------
@@ -76,6 +79,17 @@ export class StoresController {
   @PartnerRoles('OWNER', 'ACCOUNTANT')
   payouts(@Param('storeId', ParseUUIDPipe) storeId: string) {
     return this.settings.payouts(storeId);
+  }
+
+  /** What the shop is owed but not yet paid and when it will be, read live from Delivez Vault (finance). */
+  @Get('payouts/next')
+  @PartnerRoles('OWNER', 'ACCOUNTANT')
+  async nextPayout(@Param('storeId', ParseUUIDPipe) storeId: string) {
+    try {
+      return nextPayoutView(await this.vault.merchantBalance(storeId));
+    } catch {
+      return { state: 'UNAVAILABLE' as const };
+    }
   }
 
   @Get('bank-account')

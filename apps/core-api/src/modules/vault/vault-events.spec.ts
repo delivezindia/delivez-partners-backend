@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { encryptSecret } from '../../common/crypto';
-import { accountFingerprint, bounceNote, codCollected, commissionOn, discountApplied, gstInside, merchantProfile, orderSettled, paymentCaptured, refundConfirmed, riderEarning, riderProfile, settlementFromPayout } from './vault-events';
+import { accountFingerprint, bounceNote, codCollected, commissionOn, discountApplied, gstInside, merchantProfile, nextPayoutView, orderSettled, paymentCaptured, refundConfirmed, riderEarning, riderProfile, settlementFromPayout } from './vault-events';
+import type { VaultBalance } from './vault-events';
 import { afterSend, outgoing, RETRY_MINUTES, utcStamp, vaultConfig, VaultSyncService } from './vault-sync.service';
 
 const at = new Date('2026-12-18T10:00:00Z');
@@ -186,5 +187,45 @@ describe('Vault sync rules', () => {
     assert.deepEqual(updates.map((u) => [u.where.id, u.data.status]), [['b-a', 'REJECTED']]);
     assert.match(updates[0].data.reviewNote, /sent back your payout of ₹1,000\.00/);
     assert.equal(audits.length, 1);
+  });
+
+  it('tells the shop what it is owed next: being paid, due, waiting, nothing, or why not', () => {
+    const b = (x: Partial<VaultBalance> = {}): VaultBalance => ({
+      merchantId: 's-1', status: 'ACTIVE', cycleDays: 7, asOf: '2026-12-31',
+      payableNow: { orders: 0, gross: 0, fees: 0, refunds: 0, adjustments: 0, reserveHeld: 0, reserveReleased: 0, amount: 0 },
+      notYetDue: { prepaid: 0, cod: 0, prepaidFrom: null }, onHold: 0, reserve: { held: 0, nextReleaseOn: null }, inRun: null, bankChangePending: false, ...x,
+    });
+    const due = { orders: 4, gross: 500000, fees: 35400, refunds: 10000, adjustments: 0, reserveHeld: 0, reserveReleased: 0, amount: 454600 };
+    assert.deepEqual(nextPayoutView(null), { state: 'OFF' });
+    assert.deepEqual(nextPayoutView('NOT_SET_UP'), { state: 'SETTING_UP' });
+    assert.equal(nextPayoutView(b({ status: 'PENDING_APPROVAL' })).state, 'SETTING_UP');
+    assert.equal(nextPayoutView(b()).state, 'NONE');
+    assert.equal(nextPayoutView(b({ notYetDue: { prepaid: 300000, cod: 0, prepaidFrom: '2027-01-07' } })).state, 'WAITING');
+    const v = nextPayoutView(b({ payableNow: due }));
+    assert.equal(v.state, 'DUE');
+    assert.ok(v.state === 'DUE' && v.due.amount === 454600 && v.due.sales === 500000 && v.due.fees === 35400);
+    assert.equal(nextPayoutView(b({ payableNow: due, bankChangePending: true })).state, 'BANK_CHANGE');
+    const p = nextPayoutView(b({ inRun: { number: 'STL-00012', status: 'APPROVED', amount: 454600 } }));
+    assert.ok(p.state === 'PAYING' && p.paying?.amount === 454600 && p.paying.approved);
+    assert.equal(JSON.stringify(p).includes('STL-'), false, 'no internal run number for the shop');
+  });
+
+  it('reads the balance with the Now key; an unknown shop is not set up; Vault off is null', async () => {
+    const svc = new VaultSyncService({} as never);
+    (svc as unknown as { config: unknown }).config = null;
+    assert.equal(await svc.merchantBalance('s-1'), null);
+    (svc as unknown as { config: unknown }).config = { url: 'https://vault.test/v1', keys: { now: 'k-now' }, hub: 'BLR-KRM', from: null };
+    const asked: string[] = [];
+    const reply = (status: number, body: unknown) => (async (url: string, init: { headers: Record<string, string> }) => {
+      asked.push(url);
+      assert.equal(init.headers['x-api-key'], 'k-now');
+      return { ok: status < 300, status, json: async () => body };
+    }) as unknown as typeof fetch;
+    assert.equal(await svc.merchantBalance('s 1', reply(404, { error: { code: 'MERCHANT_NOT_FOUND' } })), 'NOT_SET_UP');
+    assert.equal(asked[0], 'https://vault.test/v1/integrations/merchant-balance/s%201');
+    assert.deepEqual(await svc.merchantBalance('s-1', reply(200, { merchantId: 's-1' })), { merchantId: 's-1' });
+    await assert.rejects(svc.merchantBalance('s-1', reply(500, {})), /HTTP 500/);
+    (svc as unknown as { config: unknown }).config = { url: 'https://vault.test/v1', keys: { go: 'k-go' }, hub: 'BLR-KRM', from: null };
+    assert.equal(await svc.merchantBalance('s-1'), null);
   });
 });
