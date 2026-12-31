@@ -213,6 +213,11 @@ describe('Vault sync rules', () => {
     assert.equal(v.state, 'DUE');
     assert.ok(v.state === 'DUE' && v.due.amount === 454600 && v.due.sales === 500000 && v.due.fees === 35400);
     assert.equal(nextPayoutView(b({ payableNow: due, bankChangePending: true })).state, 'BANK_CHANGE');
+    const nb = nextPayoutView(b({ payableNow: due, bank: { paysToLast4: '9012', appAccountLast4: '1122' } }));
+    assert.ok(nb.state === 'BANK_CHANGE' && nb.bank.paidTo === '9012' && nb.bank.newAccount === '1122', 'the app sent an account Vault does not pay yet');
+    const same = nextPayoutView(b({ payableNow: due, bank: { paysToLast4: '9012', appAccountLast4: null } }));
+    assert.ok(same.state === 'DUE' && same.bank.paidTo === '9012' && same.bank.newAccount === null);
+    assert.ok(v.state === 'DUE' && v.bank.paidTo === null, 'an older Vault without bank details');
     const p = nextPayoutView(b({ inRun: { number: 'STL-00012', status: 'APPROVED', amount: 454600 } }));
     assert.ok(p.state === 'PAYING' && p.paying?.amount === 454600 && p.paying.approved);
     assert.equal(JSON.stringify(p).includes('STL-'), false, 'no internal run number for the shop');

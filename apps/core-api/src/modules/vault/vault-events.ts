@@ -234,13 +234,16 @@ export interface VaultBalance {
   reserve: { held: number; nextReleaseOn: string | null };
   inRun: { number: string; status: string; amount: number } | null;
   bankChangePending: boolean;
+  /** Last 4 digits of the account Vault pays, and of the one this app sent when different (older Vaults leave it out). */
+  bank?: { paysToLast4: string | null; appAccountLast4: string | null };
 }
 
 /**
  * The shop's next payout in its own words (Settings → Payouts). `state` says what happens next:
  * PAYING (finance has it in a payment being approved or sent) · DUE (money is ready for the next payment) ·
  * WAITING (nothing ready yet, money still inside the payout cycle) · NONE (nothing owed) · SETTING_UP (finance has
- * not yet approved the shop as a merchant) · BANK_CHANGE (paused until finance approves the new account).
+ * not yet approved the shop as a merchant) · BANK_CHANGE (paused until finance approves the new account, whether it
+ * was requested in Vault or is the account this app sent that Vault does not pay yet).
  */
 export function nextPayoutView(b: VaultBalance | 'NOT_SET_UP' | null) {
   if (b === null) return { state: 'OFF' as const };
@@ -249,7 +252,7 @@ export function nextPayoutView(b: VaultBalance | 'NOT_SET_UP' | null) {
   const state =
     b.status !== 'ACTIVE' ? 'SETTING_UP'
     : b.inRun ? 'PAYING'
-    : b.bankChangePending && p.amount > 0 ? 'BANK_CHANGE'
+    : (b.bankChangePending || b.bank?.appAccountLast4) && p.amount > 0 ? 'BANK_CHANGE'
     : p.amount > 0 ? 'DUE'
     : b.notYetDue.prepaid + b.notYetDue.cod > 0 ? 'WAITING'
     : 'NONE';
@@ -266,6 +269,8 @@ export function nextPayoutView(b: VaultBalance | 'NOT_SET_UP' | null) {
     /** Held while a customer dispute or chargeback about those orders is open. */
     onHold: b.onHold,
     reserve: b.reserve,
+    /** Where payouts go now, and the new account finance is still checking (last 4 digits). */
+    bank: { paidTo: b.bank?.paysToLast4 ?? null, newAccount: b.bank?.appAccountLast4 ?? null },
   };
 }
 
