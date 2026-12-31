@@ -191,7 +191,7 @@ describe('Vault sync rules', () => {
 
   it('tells the shop what it is owed next: being paid, due, waiting, nothing, or why not', () => {
     const b = (x: Partial<VaultBalance> = {}): VaultBalance => ({
-      merchantId: 's-1', status: 'ACTIVE', cycleDays: 7, asOf: '2026-12-31',
+      merchantId: 's-1', merchant: 'MER-0001', status: 'ACTIVE', cycleDays: 7, asOf: '2026-12-31',
       payableNow: { orders: 0, gross: 0, fees: 0, refunds: 0, adjustments: 0, reserveHeld: 0, reserveReleased: 0, amount: 0 },
       notYetDue: { prepaid: 0, cod: 0, prepaidFrom: null }, onHold: 0, reserve: { held: 0, nextReleaseOn: null }, inRun: null, bankChangePending: false, ...x,
     });

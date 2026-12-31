@@ -58,6 +58,8 @@ export const ROLES = {
   VERIFY_BANK: ['FOUNDER', 'HEAD_OF_OPS', 'FINANCE'] as AdminRole[],
   /** Stop a shop's waiting change of payout account (the owner calls support: "that was not me"). */
   CANCEL_BANK_CHANGE: ['FOUNDER', 'HEAD_OF_OPS', 'FINANCE', 'SUPPORT'] as AdminRole[],
+  /** A shop's next payout, payout history and statements ("where is my payout?"). */
+  VIEW_PAYOUTS: ['FOUNDER', 'HEAD_OF_OPS', 'REGIONAL_HEAD', 'FINANCE', 'SUPPORT', 'AUDITOR'] as AdminRole[],
   /** Driver assignment, read: every console role plus city dispatchers (who see nothing else). */
   DISPATCH_READ: ['FOUNDER', 'HEAD_OF_OPS', 'REGIONAL_HEAD', 'CITY_OPS', 'COMPLIANCE', 'FINANCE', 'LEGAL', 'SUPPORT', 'AUDITOR', 'DISPATCHER', ZONE, STATE, DISTRICT, AREA, PIN] as AdminRole[],
   /** Driver assignment, change: assign / reassign / unassign drivers. */
@@ -84,6 +86,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   MANAGE_RIDERS: 'Approve, suspend riders; vehicles and attendance',
   VERIFY_BANK: 'Check shop bank accounts before payouts',
   CANCEL_BANK_CHANGE: 'Stop a shop\'s change of payout account',
+  VIEW_PAYOUTS: 'See a shop\'s payouts and statements',
   DISPATCH_READ: 'See driver assignment',
   DISPATCH: 'Assign / change / remove drivers',
   SUPPORT: 'Handle support tickets',

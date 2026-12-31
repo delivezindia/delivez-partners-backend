@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Req, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import type { ApiRequest } from '../../common/request-context';
@@ -8,6 +9,7 @@ import { Apps } from '../identity/auth.decorators';
 import { AdminGuard, AdminRoles, CurrentAdmin, ROLES, type AdminContext } from './admin.guard';
 import { AdminService } from './admin.service';
 import { ShopBankService } from './shop-bank.service';
+import { ShopPayoutsService } from './shop-payouts.service';
 import { StoreLifecycleService, type LifecycleAction } from './store-lifecycle.service';
 
 const STORE_STATUSES = ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'LIVE', 'LIMITED', 'PAUSED', 'SUSPENDED', 'REJECTED', 'CLOSED'] as const;
@@ -57,7 +59,26 @@ export class AdminController {
     private readonly admin: AdminService,
     private readonly lifecycle: StoreLifecycleService,
     private readonly shopBank: ShopBankService,
+    private readonly shopPayouts: ShopPayoutsService,
   ) {}
+
+  /** The shop's next payout (live from Vault) and payout history, as the shop sees them. */
+  @Get('stores/:storeId/payouts')
+  @AdminRoles(...ROLES.VIEW_PAYOUTS)
+  storePayouts(@Param('storeId', ParseUUIDPipe) storeId: string, @CurrentAdmin() admin: AdminContext) {
+    return this.shopPayouts.get(admin, storeId);
+  }
+
+  /** One payout's statement (CSV), the same file the shop downloads. */
+  @Get('stores/:storeId/payouts/:payoutId/statement.csv')
+  @AdminRoles(...ROLES.VIEW_PAYOUTS)
+  async storePayoutStatement(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('payoutId', ParseUUIDPipe) payoutId: string, @CurrentAdmin() admin: AdminContext, @Res() res: Response) {
+    const csv = await this.shopPayouts.statement(admin, storeId, payoutId);
+    res.setHeader('content-type', 'text/csv; charset=utf-8');
+    res.setHeader('content-disposition', `attachment; filename="${csv.filename}"`);
+    res.setHeader('x-row-count', String(csv.count));
+    res.send(csv.body);
+  }
 
   /** Shop bank accounts; status=PENDING for the ones whose name did not match and need a check. */
   @Get('shop-bank-accounts')

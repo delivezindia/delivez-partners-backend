@@ -223,6 +223,8 @@ export function merchantProfile(s: StoreProfileRow, now = new Date()): VaultFact
 /** What a shop is owed but not yet paid, as Delivez Vault works it out (GET /integrations/merchant-balance/:id). Paise. */
 export interface VaultBalance {
   merchantId: string;
+  /** Vault's merchant code (MER-0001). */
+  merchant: string;
   status: string;
   cycleDays: number;
   asOf: string;

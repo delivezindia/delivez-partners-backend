@@ -1,6 +1,5 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Req, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
-import { ApiError } from '../../common/api-exception.filter';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { z } from 'zod';
 import type { ApiRequest, AuthUser } from '../../common/request-context';
@@ -10,8 +9,8 @@ import { Apps, CurrentUser } from '../identity/auth.decorators';
 import { OnboardingService, type Actor } from '../onboarding/onboarding.service';
 import type { StoreAccess } from '../partners/partner-access.service';
 import { CurrentStore, PartnerRoles, StoreAccessGuard } from '../partners/store-access.guard';
-import { nextPayoutView, payoutStatementCsv } from '../vault/vault-events';
 import { VaultSyncService } from '../vault/vault-sync.service';
+import { nextPayoutFor, payoutStatementFor } from './payout-statement';
 import { SettingsService } from './settings.service';
 import {
   holidaySchema,
@@ -87,26 +86,14 @@ export class StoresController {
   @Get('payouts/next')
   @PartnerRoles('OWNER', 'ACCOUNTANT')
   async nextPayout(@Param('storeId', ParseUUIDPipe) storeId: string) {
-    try {
-      return nextPayoutView(await this.vault.merchantBalance(storeId));
-    } catch {
-      return { state: 'UNAVAILABLE' as const };
-    }
+    return (await nextPayoutFor(this.vault, storeId)).view;
   }
 
   /** One payout's statement as CSV: every payment, fee, refund and reserve line Vault put into it. */
   @Get('payouts/:payoutId/statement.csv')
   @PartnerRoles('OWNER', 'ACCOUNTANT')
   async payoutStatement(@Param('storeId', ParseUUIDPipe) storeId: string, @Param('payoutId', ParseUUIDPipe) payoutId: string, @Res() res: Response) {
-    const ref = await this.settings.payoutRef(storeId, payoutId);
-    let lines;
-    try {
-      lines = await this.vault.payoutLines(ref.vaultPayoutId);
-    } catch {
-      throw new ApiError(HttpStatus.SERVICE_UNAVAILABLE, 'STATEMENT_UNAVAILABLE', 'The statement could not be loaded just now. Please try again in a few minutes.');
-    }
-    if (!lines || lines.payout.merchantId !== storeId) throw new ApiError(HttpStatus.NOT_FOUND, 'STATEMENT_NOT_AVAILABLE', 'There is no statement for this payout. Ask partner support for its details.');
-    const csv = payoutStatementCsv(ref.storeName, lines);
+    const csv = await payoutStatementFor(this.vault, storeId, await this.settings.payoutRef(storeId, payoutId));
     res.setHeader('content-type', 'text/csv; charset=utf-8');
     res.setHeader('content-disposition', `attachment; filename="${csv.filename}"`);
     res.setHeader('x-row-count', String(csv.count));
