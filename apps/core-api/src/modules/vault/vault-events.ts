@@ -153,6 +153,37 @@ export function refundConfirmed(r: RefundRow): VaultFact {
   };
 }
 
+export interface CancelRow {
+  id: string;
+  orderNumber: string;
+  storeId: string;
+  at: Date;
+  code: string | null;
+  /** What Delivez owes the shop for this order (orders.storeCompensation: cooked food when the cancel was not its fault). */
+  owed: number;
+  /** Payments captured and refunds made on the order that Vault already has. */
+  paid: number;
+  refunded: number;
+}
+
+/**
+ * A cancelled order closed for the shop. Vault credited the shop with what the customer paid and took out what was
+ * refunded, but a cancelled order is never settled, so that balance is not yet the shop's due. This makes the shop's
+ * money on the order exactly what it is owed: Delivez pays the rest (cooked food), or takes back the part of a kept
+ * cancellation charge that is Delivez's (the delivery fee and the rest), with 18% GST inside it. Nothing to do: null.
+ */
+export function orderCancelled(o: CancelRow): VaultFact {
+  const held = Math.max(0, o.paid - o.refunded);
+  const diff = o.owed - held;
+  return {
+    key: `now:cxl:${o.id}`,
+    source: 'now',
+    type: 'merchant_order.cancelled',
+    occurredAt: o.at,
+    payload: diff === 0 ? null : { business: 'now', orderId: o.orderNumber, merchantId: o.storeId, owed: o.owed, held, keptGst: diff < 0 ? gstInside(-diff).gst : 0, code: o.code ?? undefined },
+  };
+}
+
 export interface RiderTaskRow {
   id: string;
   source: string; // LOCAL (Delivez Now shop order) | ONE (Delivez One job)
@@ -287,6 +318,7 @@ const LINE_LABEL: Record<string, string> = {
   FEES: 'Commission and fees',
   REFUND: 'Refund',
   ADJUST: 'Adjustment',
+  CANCELLED: 'Cancelled order',
   RESERVE_HOLD: 'Held back for refunds',
   RESERVE_RELEASE: 'Released from an earlier hold',
 };
@@ -308,7 +340,10 @@ export function payoutStatementCsv(shop: string, s: VaultPayoutLines) {
     ['Amount paid (₹)', rs(s.payout.amount)],
     [],
     ['Date', 'Type', 'Order', 'Amount (₹)'],
-    ...s.lines.map((l) => [l.date, LINE_LABEL[l.kind] ?? textCell(l.kind), textCell(l.kind === 'REFUND' ? l.ref.split('-R-')[0] : l.kind.startsWith('RESERVE') ? '' : l.ref), rs(l.amount)]),
+    ...s.lines.map((l) => {
+      const cxl = l.kind === 'ADJUST' && l.ref.startsWith('CXL-');
+      return [l.date, LINE_LABEL[cxl ? 'CANCELLED' : l.kind] ?? textCell(l.kind), textCell(l.kind === 'REFUND' ? l.ref.split('-R-')[0] : cxl ? l.ref.slice(4) : l.kind.startsWith('RESERVE') ? '' : l.ref), rs(l.amount)];
+    }),
     ['', 'Total', '', rs(s.total)],
   ];
   return { filename: `delivez-payout-${s.payout.paidOn}-${s.payout.utr.replace(/[^A-Za-z0-9]/g, '').slice(-8)}.csv`, body: '\uFEFF' + rows.map((r) => r.join(',')).join('\r\n') + '\r\n', count: s.lines.length };

@@ -195,7 +195,8 @@ Partners can't go LIVE without it.
 - Timers (order jobs): alerts once per order — PREP_LATE (+10 min, shop), PREP_STUCK (+30 min), NO_RIDER (10 min), DOOR_WAIT (10 min) → city ops (`order.sla_breach`).
 - Admin: cancel = pick a reason (`{ code, note }`), delivery failed = pick a reason; outcome box. Partner: "Why this order ended" + compensation; goods-coming-back card. Customer: reason in 8 languages + money line.
 - Tests: `sla.spec` 15, `e2e-sla` 28, `ui-sla` 10; existing order suites unchanged and passing.
-- **Later:** actual shop payout (payouts module), real refunds (Razorpay), customer push.
+- **Shop payout of a cancelled order** ✅ (Dec 2026): half an hour after a cancelled order ends, once its refunds have gone and Vault has its payments and refunds, core-api sends `merchant_order.cancelled` so the shop ends up with exactly `storeCompensation` for it. Delivez pays the rest, or keeps the rest of a charge taken from the customer (only when the customer cancelled; any other order waits for the customer’s refund). It shows on the payout statement as “Cancelled order”.
+- **Later:** real refunds (Razorpay), customer push.
 
 ### Step 11f — Account manager role (mobile view in the admin app) ✅ built (Oct 2026)
 - New admin role **ACCOUNT_MANAGER** (migration `20261028090000_account_managers`): `stores.accountManagerId` + tables `am_tasks`, `am_activities` (communication log, `clientId` for offline notes), `am_issues` (dedupe key, SLA timer, owner AM/OPS).
@@ -258,7 +259,7 @@ Build when the corresponding Core phase lands:
 |--------|-------|
 | ~~P17 Prescriptions queue, pharmacist shifts~~ ✅ Step 11b · customer prescription upload, refills | Local app (Phase 2/3) |
 | WhatsApp onboarding bot, WhatsApp catalog toggle | WhatsApp Cloud API (Phase 3) |
-| P20 Payouts (ledger, settlements, statements) | Finance module (Phase 4) |
+| ~~P20 Payouts (ledger, settlements, statements)~~ ✅ Delivez Vault (Dec 2026): next payout, history, statements, payout alerts, bank-change hold | Finance module (Phase 4) |
 | P21 Penalties + explanation page + dispute, SLA health widget | SLA/penalty engine (Phase 4) |
 | P22 Reviews, P23 Analytics | Real customer orders (Local, Phase 2) + `store_daily_stats` rollup |
 | P26 Support tickets | Support module (small; can be pulled earlier) |

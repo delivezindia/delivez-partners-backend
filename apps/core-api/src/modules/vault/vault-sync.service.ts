@@ -9,12 +9,14 @@ import {
   codCollected,
   discountApplied,
   merchantProfile,
+  orderCancelled,
   orderSettled,
   paymentCaptured,
   refundConfirmed,
   settlementFromPayout,
   riderEarning,
   riderProfile,
+  type CancelRow,
   type CodRow,
   type PaymentRow,
   type RefundRow,
@@ -36,6 +38,8 @@ const BATCH = 200;
 const SEND_BATCH = 100;
 /** Shop details change rarely: look for changed ones every 10 minutes, not every minute. */
 const PROFILE_EVERY_MS = 10 * 60_000;
+/** A cancelled order is closed for the shop this long after it ended, once its refunds have gone through. */
+export const CANCEL_SETTLE_MS = 30 * 60_000;
 /** Minutes to wait after the 1st, 2nd… failed attempt to reach Vault; after the last one the row is FAILED. */
 export const RETRY_MINUTES = [1, 5, 15, 60, 240, 240, 240, 240, 240, 240];
 
@@ -201,6 +205,29 @@ export class VaultSyncService implements OnModuleInit, OnModuleDestroy {
           AND NOT EXISTS (SELECT 1 FROM vault_sync v WHERE v.key = 'now:refund:' || r.id)
         ORDER BY r."processedAt" LIMIT ${BATCH}`;
       facts.push(...refunds.map(refundConfirmed));
+
+      // Cancelled orders, closed for the shop once their money has settled down: at least half an hour after the end,
+      // no refund on its way or failed, and every payment and refund of theirs already accepted by Vault (those from
+      // before VAULT_SYNC_FROM never go, so they are not waited for or counted). Only a customer's own cancel keeps a
+      // charge; any other order waits until the customer's refund has gone, so the shop holds no more than it is owed.
+      const settleBy = new Date(now.getTime() - CANCEL_SETTLE_MS);
+      const cancels = await this.prisma.$queryRaw<CancelRow[]>`
+        SELECT o.id, o."orderNumber", o."storeId", COALESCE(o."cancelledAt", o."updatedAt") AS at, o."cancelCode" AS code, o."storeCompensation" AS owed, m.paid, m.refunded
+        FROM orders o
+        CROSS JOIN LATERAL (SELECT
+          COALESCE((SELECT SUM(p.amount) FROM payments p JOIN vault_sync v ON v.key = 'now:pay:' || p.id WHERE p."orderId" = o.id AND v.status = 'SENT'), 0)::int AS paid,
+          COALESCE((SELECT SUM(r.amount) FROM refunds r JOIN vault_sync v ON v.key = 'now:refund:' || r.id WHERE r."orderId" = o.id AND v.status = 'SENT'), 0)::int AS refunded) m
+        WHERE o."cancelCode" IS NOT NULL AND o.status::text IN ('REJECTED', 'CANCELLED', 'DELIVERY_FAILED', 'REFUNDED') AND NOT o."isTestOrder"
+          AND COALESCE(o."cancelledAt", o."updatedAt") >= ${utcStamp(from)}::timestamp AND COALESCE(o."cancelledAt", o."updatedAt") < ${utcStamp(settleBy)}::timestamp
+          AND (o."cancelFault" = 'CUSTOMER' OR m.paid - m.refunded <= o."storeCompensation")
+          AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r."orderId" = o.id AND r.status::text IN ('INITIATED', 'FAILED'))
+          AND NOT EXISTS (SELECT 1 FROM payments p WHERE p."orderId" = o.id AND p.provider <> 'COD' AND p."capturedAt" >= ${utcStamp(from)}::timestamp
+            AND NOT EXISTS (SELECT 1 FROM vault_sync v WHERE v.key = 'now:pay:' || p.id AND v.status = 'SENT'))
+          AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r."orderId" = o.id AND r.status = 'PROCESSED' AND r."paymentId" IS NOT NULL AND r."processedAt" >= ${utcStamp(from)}::timestamp
+            AND NOT EXISTS (SELECT 1 FROM vault_sync v WHERE v.key = 'now:refund:' || r.id AND v.status = 'SENT'))
+          AND NOT EXISTS (SELECT 1 FROM vault_sync v WHERE v.key = 'now:cxl:' || o.id)
+        ORDER BY at LIMIT ${BATCH}`;
+      facts.push(...cancels.map(orderCancelled));
 
       // Shops, so Vault can set each up as a merchant. Only shops that have been submitted for review or are trading.
       if (now.getTime() - this.profilesAt >= PROFILE_EVERY_MS) {

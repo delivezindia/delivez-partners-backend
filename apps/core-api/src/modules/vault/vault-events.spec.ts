@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { encryptSecret } from '../../common/crypto';
-import { accountFingerprint, bounceNote, codCollected, commissionOn, discountApplied, gstInside, merchantProfile, nextPayoutView, orderSettled, payoutStatementCsv, paymentCaptured, refundConfirmed, riderEarning, riderProfile, settlementFromPayout } from './vault-events';
+import { accountFingerprint, bounceNote, codCollected, commissionOn, discountApplied, gstInside, merchantProfile, nextPayoutView, orderCancelled, orderSettled, payoutStatementCsv, paymentCaptured, refundConfirmed, riderEarning, riderProfile, settlementFromPayout } from './vault-events';
 import type { VaultBalance, VaultPayoutLines } from './vault-events';
 import { afterSend, outgoing, RETRY_MINUTES, utcStamp, vaultConfig, VaultSyncService } from './vault-sync.service';
 
@@ -52,6 +52,23 @@ describe('Delivez Now and Go → Vault events', () => {
     const f = refundConfirmed({ id: 'abcdef12-3456', amount: 12000, reason: 'Paneer unavailable', processedAt: at, orderNumber: 'DEL-10001', storeId: 's-1' });
     assert.equal(f.key, 'now:refund:abcdef12-3456');
     assert.deepEqual(f.payload, { business: 'now', refundId: 'DEL-10001-R-abcdef12', orderId: 'DEL-10001', merchantId: 's-1', amount: 12000, reason: 'Paneer unavailable', borneBy: 'merchant' });
+  });
+
+  it('a cancelled order leaves the shop exactly what it is owed: Delivez pays for cooked food, or keeps the rest of a kept charge', () => {
+    const base = { id: 'o1', orderNumber: 'DN-100', storeId: 's1', at: new Date('2026-12-31T10:00:00Z'), code: 'OPS_NO_RIDER' };
+    // COD, cooked, not the shop's fault: nothing was collected, Delivez pays ₹400
+    const cod = orderCancelled({ ...base, owed: 40000, paid: 0, refunded: 0 });
+    assert.equal(cod.key, 'now:cxl:o1');
+    assert.equal(cod.type, 'merchant_order.cancelled');
+    assert.deepEqual(cod.payload, { business: 'now', orderId: 'DN-100', merchantId: 's1', owed: 40000, held: 0, keptGst: 0, code: 'OPS_NO_RIDER' });
+    // prepaid ₹500 kept (the customer cancelled after cooking): the shop keeps ₹400, Delivez ₹100 with 18% GST inside
+    const kept = orderCancelled({ ...base, code: 'CUST_CHANGED_MIND', owed: 40000, paid: 50000, refunded: 0 });
+    assert.deepEqual([kept.payload?.held, kept.payload?.keptGst], [50000, 1525]);
+    // prepaid, refunded in full, nothing owed: nothing to send
+    assert.equal(orderCancelled({ ...base, owed: 0, paid: 50000, refunded: 50000 }).payload, null);
+    // groceries back to the shop, the delivery fee kept: all of it is Delivez's
+    const fee = orderCancelled({ ...base, owed: 0, paid: 50000, refunded: 46000 });
+    assert.deepEqual([fee.payload?.owed, fee.payload?.held, fee.payload?.keptGst], [0, 4000, 610]);
   });
 
   it('a Go rider’s earning is charged to the business whose delivery it was', () => {
@@ -270,6 +287,9 @@ describe('Vault sync rules', () => {
       '2026-12-31,Held back for refunds,,0.00',
       ',Total,,4386.00',
     ]);
+    // a cancelled order's closing line names the order
+    const cx = payoutStatementCsv('Shop', { ...st, lines: [{ date: '2026-12-23', kind: 'ADJUST', ref: 'CXL-DEL-10003', amount: 40000 }, { date: '2026-12-23', kind: 'ADJUST', ref: 'SADJ-0004', amount: -500 }], total: 39500 });
+    assert.deepEqual(cx.body.trimEnd().split('\r\n').slice(7, 9), ['2026-12-23,Cancelled order,DEL-10003,400.00', '2026-12-23,Adjustment,SADJ-0004,-5.00']);
   });
 
   it('reads one payout statement from Vault by its payout id; none is null', async () => {
