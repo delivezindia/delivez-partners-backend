@@ -293,6 +293,9 @@ export const TEMPLATES: Record<string, Partial<Record<Lang, Copy>> & { EN: Copy 
       body: `${v.store} · ${v.minutes} min. Call the shop / rider, or cancel with a reason code.`,
     }),
   },
+  ADMIN_REFUND_FAILED: {
+    EN: (v) => ({ title: `Refund failed · ${v.orderNumber}`, body: `${rs(v.amount)} did not reach the customer: ${v.why}. Open Refunds to send it again.` }),
+  },
   // ---- Account managers (English)
   AM_SLA: {
     EN: (v) => ({ title: `🚨 SLA breach · ${v.store}`, body: `${v.orderNumber} ${v.label} (${v.minutes} min). Tap to see the store.` }),

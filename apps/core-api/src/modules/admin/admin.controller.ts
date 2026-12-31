@@ -9,6 +9,7 @@ import { Apps } from '../identity/auth.decorators';
 import { AdminGuard, AdminRoles, CurrentAdmin, ROLES, type AdminContext } from './admin.guard';
 import { AdminService } from './admin.service';
 import { ShopBankService } from './shop-bank.service';
+import { RefundsService } from './refunds.service';
 import { ShopPayoutsService } from './shop-payouts.service';
 import { StoreLifecycleService, type LifecycleAction } from './store-lifecycle.service';
 
@@ -25,6 +26,7 @@ const byStoreQuery = z.object({
   vertical: z.enum(['EAT', 'GROCERY', 'PHARMACY', 'DIAGNOSTICS', 'LOCAL_STORES']).optional(),
   q: z.string().trim().max(80).optional(),
 });
+const retryRefundSchema = z.object({ note: z.string().trim().max(200).optional() });
 const noticeSchema = z.object({ message: z.string().trim().min(5, 'Write at least 5 characters').max(500) });
 const memberSchema = z.object({ isActive: z.boolean(), reason: z.string().trim().max(300).optional() });
 const verifySchema = z.object({
@@ -60,7 +62,28 @@ export class AdminController {
     private readonly lifecycle: StoreLifecycleService,
     private readonly shopBank: ShopBankService,
     private readonly shopPayouts: ShopPayoutsService,
+    private readonly refunds: RefundsService,
   ) {}
+
+  /** Customer refunds that failed or are stuck at the gateway, in the admin's area. */
+  @Get('refunds/attention')
+  @AdminRoles(...ROLES.VIEW_REFUNDS)
+  refundsAttention(@CurrentAdmin() admin: AdminContext) {
+    return this.refunds.attention(admin);
+  }
+
+  /** Send a failed refund again (same amount, same payment); audited. */
+  @Post('refunds/:refundId/retry')
+  @HttpCode(200)
+  @AdminRoles(...ROLES.RETRY_REFUNDS)
+  retryRefund(
+    @Param('refundId', ParseUUIDPipe) refundId: string,
+    @Body(new ZodValidationPipe(retryRefundSchema)) body: z.infer<typeof retryRefundSchema>,
+    @CurrentAdmin() admin: AdminContext,
+    @Req() req: ApiRequest,
+  ) {
+    return this.refunds.retry(admin, refundId, body.note, { ip: req.ip });
+  }
 
   /** The shop's next payout (live from Vault) and payout history, as the shop sees them. */
   @Get('stores/:storeId/payouts')

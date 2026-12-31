@@ -5,6 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { OrdersService, PAYMENT_WINDOW_MINUTES } from '../orders/orders.service';
 import { RazorpayClient, RazorpayError, type RzpPayment } from './razorpay.client';
 import { refundsHeld } from '../vault/vault-stop';
+import { EventBus } from '../../events/event-bus.service';
 
 const TICK_MS = 30_000;
 const METHOD: Record<string, PaymentMode> = { upi: 'UPI', card: 'CARD', netbanking: 'NETBANKING', wallet: 'WALLET' };
@@ -44,6 +45,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly orders: OrdersService,
     readonly rzp: RazorpayClient,
+    private readonly events: EventBus,
   ) {}
 
   get enabled() {
@@ -204,7 +206,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       } catch (e) {
         // Razorpay said no (4xx) — stop retrying; ops sees it as a failed refund. Network/5xx: try again next tick.
         if (e instanceof RazorpayError && e.status >= 400 && e.status < 500) {
-          await this.prisma.refund.update({ where: { id: r.id }, data: { status: 'FAILED', processedAt: new Date() } });
+          await this.failRefund(r.id, `Razorpay refused it: ${e.message}`.slice(0, 300));
           this.logger.error(`Refund ${r.id} rejected by Razorpay: ${e.message}`);
         }
       }
@@ -218,9 +220,23 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       return;
     }
     if (r.status !== 'INITIATED') return;
+    if (status === 'FAILED') return this.failRefund(r.id, 'Razorpay could not complete it (the bank or card sent it back)');
     await this.prisma.refund.update({ where: { id: r.id }, data: { status, processedAt: new Date() } });
-    if (status !== 'PROCESSED') return;
     const open = await this.prisma.refund.count({ where: { orderId: r.orderId, status: 'INITIATED' } });
     if (!open) await this.prisma.order.updateMany({ where: { id: r.orderId, paymentStatus: 'REFUND_PENDING' }, data: { paymentStatus: 'REFUNDED' } });
+  }
+
+  /** A refund that will not go through: kept with why, and ops are told (admin → Refunds, where it can be tried again). */
+  private async failRefund(refundId: string, why: string) {
+    await this.prisma.$transaction(async (tx) => {
+      const n = await tx.refund.updateMany({ where: { id: refundId, status: 'INITIATED' }, data: { status: 'FAILED', processedAt: new Date(), failReason: why } });
+      if (!n.count) return;
+      const r = await tx.refund.findUniqueOrThrow({ where: { id: refundId }, include: { order: { select: { orderNumber: true, storeId: true, store: { select: { cityId: true } } } } } });
+      await this.events.publish(tx, {
+        type: 'refund.failed',
+        data: { refundId: r.id, orderId: r.orderId, orderNumber: r.order.orderNumber, storeId: r.order.storeId, cityId: r.order.store.cityId, amount: r.amount, why },
+        actor: { type: 'SYSTEM' },
+      });
+    });
   }
 }

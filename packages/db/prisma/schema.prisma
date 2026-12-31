@@ -1503,6 +1503,10 @@ model Refund {
   initiatedBy      String // ADMIN | SYSTEM | STORE
   createdAt        DateTime     @default(now())
   processedAt      DateTime?
+  /// Why it failed (Razorpay refused it, or the bank returned it), for ops on the admin Refunds page.
+  failReason       String?
+  /// A failed refund that ops tried again: the id of the new refund, so it is not counted as still owed.
+  retriedAs        String?
 
   @@map("refunds")
 }

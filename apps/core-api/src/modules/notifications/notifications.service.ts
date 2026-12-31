@@ -264,6 +264,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         return this.toStore(e, storeId!, ['OWNER'], { app: 'PARTNERS', code: 'BANK_CHANGE', vars: { store: await this.storeName(storeId!), last4: d.last4, when: istWhen(d.activatesAt) }, url: `/stores/${storeId}/settings?tab=bank`, tag: `bank-change-${storeId}`, offApp: OWNER_BOTH });
       case 'bank.change_cancelled':
         return this.toStore(e, storeId!, ['OWNER'], { app: 'PARTNERS', code: 'BANK_CHANGE_CANCELLED', vars: { store: await this.storeName(storeId!), last4: d.last4 }, url: `/stores/${storeId}/settings?tab=bank`, tag: `bank-change-${storeId}`, offApp: OWNER_BOTH });
+      case 'refund.failed':
+        return this.deliver(e, await this.admins(ROLES.RETRY_REFUNDS, d.cityId ?? null, storeId), { app: 'ADMIN', code: 'ADMIN_REFUND_FAILED', vars: { orderNumber: d.orderNumber, amount: d.amount, why: d.why }, url: '/refunds', tag: `refund-${d.refundId}`, storeId });
       case 'payout.paid': {
         // The owner hears it outside the app too; accountants see it in the app.
         const date = new Date(`${d.paidOn}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });

@@ -207,7 +207,7 @@ export class VaultSyncService implements OnModuleInit, OnModuleDestroy {
       facts.push(...refunds.map(refundConfirmed));
 
       // Cancelled orders, closed for the shop once their money has settled down: at least half an hour after the end,
-      // no refund on its way or failed, and every payment and refund of theirs already accepted by Vault (those from
+      // no refund on its way or failed (and not yet sent again), and every payment and refund of theirs already accepted by Vault (those from
       // before VAULT_SYNC_FROM never go, so they are not waited for or counted). Only a customer's own cancel keeps a
       // charge; any other order waits until the customer's refund has gone, so the shop holds no more than it is owed.
       const settleBy = new Date(now.getTime() - CANCEL_SETTLE_MS);
@@ -220,7 +220,7 @@ export class VaultSyncService implements OnModuleInit, OnModuleDestroy {
         WHERE o."cancelCode" IS NOT NULL AND o.status::text IN ('REJECTED', 'CANCELLED', 'DELIVERY_FAILED', 'REFUNDED') AND NOT o."isTestOrder"
           AND COALESCE(o."cancelledAt", o."updatedAt") >= ${utcStamp(from)}::timestamp AND COALESCE(o."cancelledAt", o."updatedAt") < ${utcStamp(settleBy)}::timestamp
           AND (o."cancelFault" = 'CUSTOMER' OR m.paid - m.refunded <= o."storeCompensation")
-          AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r."orderId" = o.id AND r.status::text IN ('INITIATED', 'FAILED'))
+          AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r."orderId" = o.id AND (r.status = 'INITIATED' OR (r.status = 'FAILED' AND r."retriedAs" IS NULL)))
           AND NOT EXISTS (SELECT 1 FROM payments p WHERE p."orderId" = o.id AND p.provider <> 'COD' AND p."capturedAt" >= ${utcStamp(from)}::timestamp
             AND NOT EXISTS (SELECT 1 FROM vault_sync v WHERE v.key = 'now:pay:' || p.id AND v.status = 'SENT'))
           AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r."orderId" = o.id AND r.status = 'PROCESSED' AND r."paymentId" IS NOT NULL AND r."processedAt" >= ${utcStamp(from)}::timestamp
