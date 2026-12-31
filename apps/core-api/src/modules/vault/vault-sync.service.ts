@@ -21,6 +21,7 @@ import {
   type RiderTaskRow,
   type SettleRow,
   type VaultBalance,
+  type VaultPayoutLines,
   type StoreProfileRow,
   type VaultFact,
   type VaultPayout,
@@ -328,6 +329,16 @@ export class VaultSyncService implements OnModuleInit, OnModuleDestroy {
     if (r.status === 404) return 'NOT_SET_UP';
     if (!r.ok) throw new Error(`Vault balance: HTTP ${r.status}`);
     return (await r.json()) as VaultBalance;
+  }
+
+  /** One payout's statement lines from Vault, by Vault's payout id. null when Vault is off or has no such payout. */
+  async payoutLines(vaultPayoutId: number, fetcher: typeof fetch = fetch): Promise<VaultPayoutLines | null> {
+    const key = this.config?.keys.now;
+    if (!this.config || !key) return null;
+    const r = await fetcher(`${this.config.url}/integrations/merchant-payouts/${vaultPayoutId}/lines`, { headers: { accept: 'application/json', 'x-api-key': key }, signal: AbortSignal.timeout(15_000) });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`Vault payout lines: HTTP ${r.status}`);
+    return (await r.json()) as VaultPayoutLines;
   }
 
   /**

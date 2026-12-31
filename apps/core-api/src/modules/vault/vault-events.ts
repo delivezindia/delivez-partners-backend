@@ -267,6 +267,46 @@ export function nextPayoutView(b: VaultBalance | 'NOT_SET_UP' | null) {
   };
 }
 
+/** One payout's statement from Delivez Vault (GET /integrations/merchant-payouts/:id/lines). Amounts are paise. */
+export interface VaultPayoutLines {
+  payout: { id: number; run: string; merchantId: string; paidOn: string; utr: string; amount: number };
+  lines: { date: string; kind: string; ref: string; amount: number }[];
+  total: number;
+}
+
+const LINE_LABEL: Record<string, string> = {
+  PREPAID: 'Online payment',
+  COD: 'Cash on delivery',
+  FEES: 'Commission and fees',
+  REFUND: 'Refund',
+  ADJUST: 'Adjustment',
+  RESERVE_HOLD: 'Held back for refunds',
+  RESERVE_RELEASE: 'Released from an earlier hold',
+};
+
+/** A text cell: quoted when needed, spreadsheet formulas defused. Amounts are written as plain numbers instead. */
+const textCell = (v: string) => (/[",\n\r]/.test(v) || /^[=+\-@]/.test(v) ? `"${v.replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"` : v);
+const rs = (paise: number) => (paise / 100).toFixed(2);
+
+/**
+ * The payout statement a shop downloads (Settings → Payouts): one line per payment, COD, fee, refund, adjustment and
+ * reserve movement Vault put into that payout, in rupees, adding up to the amount paid. Refund lines name their order.
+ */
+export function payoutStatementCsv(shop: string, s: VaultPayoutLines) {
+  const rows: string[][] = [
+    ['Delivez payout statement'],
+    ['Shop', textCell(shop)],
+    ['Paid on', s.payout.paidOn],
+    ['Bank reference (UTR)', textCell(s.payout.utr)],
+    ['Amount paid (₹)', rs(s.payout.amount)],
+    [],
+    ['Date', 'Type', 'Order', 'Amount (₹)'],
+    ...s.lines.map((l) => [l.date, LINE_LABEL[l.kind] ?? textCell(l.kind), textCell(l.kind === 'REFUND' ? l.ref.split('-R-')[0] : l.kind.startsWith('RESERVE') ? '' : l.ref), rs(l.amount)]),
+    ['', 'Total', '', rs(s.total)],
+  ];
+  return { filename: `delivez-payout-${s.payout.paidOn}-${s.payout.utr.replace(/[^A-Za-z0-9]/g, '').slice(-8)}.csv`, body: '\uFEFF' + rows.map((r) => r.join(',')).join('\r\n') + '\r\n', count: s.lines.length };
+}
+
 /** One shop payout as Delivez Vault lists it (GET /integrations/merchant-payouts). Amounts are paise. */
 export interface VaultPayout {
   id: number;

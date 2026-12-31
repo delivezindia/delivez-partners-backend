@@ -175,8 +175,18 @@ export class SettingsService {
         status: r.status,
         utr: r.utr,
         paidAt: r.paidAt,
+        /** A line-by-line statement can be downloaded (payouts made through Delivez Vault). */
+        hasStatement: r.vaultPayoutId != null,
       })),
     };
+  }
+
+  /** The Vault payout behind one of the shop's payouts, for its statement. 404 when it is not this shop's. */
+  async payoutRef(storeId: string, settlementId: string) {
+    const s = await this.prisma.settlement.findFirst({ where: { id: settlementId, storeId }, select: { vaultPayoutId: true, store: { select: { name: true } } } });
+    if (!s) throw new ApiError(HttpStatus.NOT_FOUND, 'PAYOUT_NOT_FOUND', 'Payout not found');
+    if (s.vaultPayoutId == null) throw new ApiError(HttpStatus.NOT_FOUND, 'STATEMENT_NOT_AVAILABLE', 'There is no statement for this payout. Ask partner support for its details.');
+    return { vaultPayoutId: s.vaultPayoutId, storeName: s.store.name };
   }
 
   async bank(storeId: string) {

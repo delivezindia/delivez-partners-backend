@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { encryptSecret } from '../../common/crypto';
-import { accountFingerprint, bounceNote, codCollected, commissionOn, discountApplied, gstInside, merchantProfile, nextPayoutView, orderSettled, paymentCaptured, refundConfirmed, riderEarning, riderProfile, settlementFromPayout } from './vault-events';
-import type { VaultBalance } from './vault-events';
+import { accountFingerprint, bounceNote, codCollected, commissionOn, discountApplied, gstInside, merchantProfile, nextPayoutView, orderSettled, payoutStatementCsv, paymentCaptured, refundConfirmed, riderEarning, riderProfile, settlementFromPayout } from './vault-events';
+import type { VaultBalance, VaultPayoutLines } from './vault-events';
 import { afterSend, outgoing, RETRY_MINUTES, utcStamp, vaultConfig, VaultSyncService } from './vault-sync.service';
 
 const at = new Date('2026-12-18T10:00:00Z');
@@ -227,5 +227,46 @@ describe('Vault sync rules', () => {
     await assert.rejects(svc.merchantBalance('s-1', reply(500, {})), /HTTP 500/);
     (svc as unknown as { config: unknown }).config = { url: 'https://vault.test/v1', keys: { go: 'k-go' }, hub: 'BLR-KRM', from: null };
     assert.equal(await svc.merchantBalance('s-1'), null);
+  });
+
+  it('writes a payout statement that adds up: amounts as numbers, refunds name their order, text is defused', () => {
+    const st: VaultPayoutLines = {
+      payout: { id: 41, run: 'STL-00012', merchantId: 's-1', paidOn: '2026-12-31', utr: 'HDFC/UTR 0042', amount: 438600 },
+      lines: [
+        { date: '2026-12-20', kind: 'PREPAID', ref: 'DEL-10001', amount: 300000 },
+        { date: '2026-12-20', kind: 'FEES', ref: 'DEL-10001', amount: -35400 },
+        { date: '2026-12-21', kind: 'COD', ref: 'DEL-10002', amount: 200000 },
+        { date: '2026-12-22', kind: 'REFUND', ref: 'DEL-10002-R-ab12cd34', amount: -26000 },
+        { date: '2026-12-31', kind: 'RESERVE_HOLD', ref: 'reserve held', amount: 0 },
+      ],
+      total: 438600,
+    };
+    const c = payoutStatementCsv('=Fresh, Mart', st);
+    const rows = c.body.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+    assert.ok(c.body.startsWith('\uFEFF'));
+    assert.equal(c.filename, 'delivez-payout-2026-12-31-CUTR0042.csv');
+    assert.equal(c.count, 5);
+    assert.equal(rows[1], 'Shop,"\'=Fresh, Mart"');
+    assert.equal(rows[4], 'Amount paid (₹),4386.00');
+    assert.deepEqual(rows.slice(6), [
+      'Date,Type,Order,Amount (₹)',
+      '2026-12-20,Online payment,DEL-10001,3000.00',
+      '2026-12-20,Commission and fees,DEL-10001,-354.00',
+      '2026-12-21,Cash on delivery,DEL-10002,2000.00',
+      '2026-12-22,Refund,DEL-10002,-260.00',
+      '2026-12-31,Held back for refunds,,0.00',
+      ',Total,,4386.00',
+    ]);
+  });
+
+  it('reads one payout statement from Vault by its payout id; none is null', async () => {
+    const svc = new VaultSyncService({} as never);
+    (svc as unknown as { config: unknown }).config = { url: 'https://vault.test/v1', keys: { now: 'k-now' }, hub: 'BLR-KRM', from: null };
+    const asked: string[] = [];
+    const reply = (status: number, body: unknown) => (async (url: string) => (asked.push(url), { ok: status < 300, status, json: async () => body })) as unknown as typeof fetch;
+    assert.deepEqual(await svc.payoutLines(41, reply(200, { total: 1 })), { total: 1 });
+    assert.equal(asked[0], 'https://vault.test/v1/integrations/merchant-payouts/41/lines');
+    assert.equal(await svc.payoutLines(41, reply(404, {})), null);
+    await assert.rejects(svc.payoutLines(41, reply(502, {})), /HTTP 502/);
   });
 });
