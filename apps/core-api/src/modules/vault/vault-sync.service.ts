@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { Prisma } from '@delivez/db';
 import { decryptSecret } from '../../common/crypto';
+import { EventBus } from '../../events/event-bus.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   accountFingerprint,
@@ -20,6 +21,7 @@ import {
   type RiderBankRow,
   type RiderTaskRow,
   type SettleRow,
+  payoutIsFresh,
   type VaultBalance,
   type VaultPayoutLines,
   type StoreProfileRow,
@@ -113,7 +115,10 @@ export class VaultSyncService implements OnModuleInit, OnModuleDestroy {
   private returnsAt = 0;
   readonly config = vaultConfig();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly events: EventBus,
+  ) {}
 
   onModuleInit() {
     if (!this.config) return;
@@ -293,9 +298,10 @@ export class VaultSyncService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Reads the shop payouts Vault has made since the newest one stored here, into settlements (one row per payout,
-   * keyed by the Vault id). Payouts to merchant ids that are not stores here are left out.
+   * keyed by the Vault id). Payouts to merchant ids that are not stores here are left out. Each new payout paid in
+   * the last week also raises payout.paid, saved with it, so the owner hears the money was sent.
    */
-  async pullPayouts(fetcher: typeof fetch = fetch) {
+  async pullPayouts(fetcher: typeof fetch = fetch, now = new Date()) {
     const cfg = this.config!;
     const key = cfg.keys.now;
     if (!key) return { read: 0, stored: 0 };
@@ -310,8 +316,23 @@ export class VaultSyncService implements OnModuleInit, OnModuleDestroy {
       read += body.payouts.length;
       const ids = [...new Set(body.payouts.map((p) => p.merchantId))];
       const stores = ids.length ? new Set((await this.prisma.store.findMany({ where: { id: { in: ids } }, select: { id: true } })).map((x) => x.id)) : new Set<string>();
-      const rows = body.payouts.filter((p) => stores.has(p.merchantId)).map(settlementFromPayout);
-      if (rows.length) stored += (await this.prisma.settlement.createMany({ data: rows, skipDuplicates: true })).count;
+      for (const p of body.payouts.filter((x) => stores.has(x.merchantId))) {
+        const row = settlementFromPayout(p);
+        try {
+          const made = await this.prisma.$transaction(async (tx) => {
+            if (await tx.settlement.findUnique({ where: { vaultPayoutId: row.vaultPayoutId }, select: { id: true } })) return false;
+            const s = await tx.settlement.create({ data: row, select: { id: true } });
+            if (payoutIsFresh(p.paidOn, now)) {
+              await this.events.publish(tx, { type: 'payout.paid', data: { storeId: p.merchantId, settlementId: s.id, amount: p.amount, utr: row.utr, paidOn: p.paidOn, last4: p.bankLast4 ?? null }, actor: { type: 'SYSTEM' } });
+            }
+            return true;
+          });
+          if (made) stored++;
+        } catch (e) {
+          // The same Vault payout stored by another pull a moment ago (vaultPayoutId is unique): already done.
+          if ((e as { code?: string }).code !== 'P2002') throw e;
+        }
+      }
       if (!body.more || body.next <= after) break;
       after = body.next;
     }

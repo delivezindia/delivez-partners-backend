@@ -5,7 +5,11 @@ export type Lang = 'EN' | 'HI' | 'KN';
 type Vars = Record<string, string | number | undefined>;
 type Copy = (v: Vars) => { title: string; body: string };
 
-const rs = (paise: unknown) => `₹${(Number(paise ?? 0) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+/** ₹1,200 for whole rupees, ₹1,058.40 when there are paise (never ₹1,058.4). */
+const rs = (paise: unknown) => {
+  const p = Number(paise ?? 0);
+  return `₹${(p / 100).toLocaleString('en-IN', p % 100 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 })}`;
+};
 
 const STATUS_TEXT: Record<Lang, Record<string, string>> = {
   EN: { LIVE: 'is approved and live', LIMITED: 'is live with limits', PAUSED: 'is paused by Delivez', SUSPENDED: 'is suspended', REJECTED: 'was not approved', CLOSED: 'is closed', UNDER_REVIEW: 'is under review' },
@@ -266,6 +270,11 @@ export const TEMPLATES: Record<string, Partial<Record<Lang, Copy>> & { EN: Copy 
     EN: (v) => ({ title: 'Payout account change requested', body: `${v.store}: payouts move to the account ending ${v.last4} on ${v.when}. If this was not you, cancel it in Settings or call Delivez partner support now.` }),
     HI: (v) => ({ title: 'भुगतान खाता बदलने का अनुरोध', body: `${v.store}: ${v.when} से भुगतान ${v.last4} पर समाप्त होने वाले खाते में जाएगा। अगर यह आपने नहीं किया, तो सेटिंग्स में रद्द करें या तुरंत Delivez सपोर्ट को कॉल करें।` }),
     KN: (v) => ({ title: 'ಪಾವತಿ ಖಾತೆ ಬದಲಾವಣೆ ವಿನಂತಿ', body: `${v.store}: ${v.when} ರಿಂದ ಪಾವತಿಗಳು ${v.last4} ಕೊನೆಯ ಖಾತೆಗೆ ಹೋಗುತ್ತವೆ. ಇದು ನೀವಲ್ಲದಿದ್ದರೆ, ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ರದ್ದುಮಾಡಿ ಅಥವಾ ತಕ್ಷಣ Delivez ಬೆಂಬಲಕ್ಕೆ ಕರೆ ಮಾಡಿ.` }),
+  },
+  PAYOUT_PAID: {
+    EN: (v) => ({ title: `${rs(v.amount)} paid to ${v.store}`, body: `Delivez sent ${rs(v.amount)} to your account${v.last4 ? ` ending ${v.last4}` : ''} on ${v.date}. Bank reference (UTR) ${v.utr}. The statement is in Settings > Bank & payouts.` }),
+    HI: (v) => ({ title: `${v.store} को ${rs(v.amount)} का भुगतान`, body: `Delivez ने ${v.date} को ${rs(v.amount)} आपके खाते${v.last4 ? ` (अंत में ${v.last4})` : ''} में भेजे। बैंक संदर्भ (UTR) ${v.utr}। विवरण सेटिंग्स > बैंक और भुगतान में है।` }),
+    KN: (v) => ({ title: `${v.store} ಗೆ ${rs(v.amount)} ಪಾವತಿ`, body: `Delivez ${v.date} ರಂದು ${rs(v.amount)} ಅನ್ನು ನಿಮ್ಮ ಖಾತೆಗೆ${v.last4 ? ` (ಕೊನೆಯ ${v.last4})` : ''} ಕಳುಹಿಸಿದೆ. ಬ್ಯಾಂಕ್ ಉಲ್ಲೇಖ (UTR) ${v.utr}. ವಿವರ ಸೆಟ್ಟಿಂಗ್‌ಗಳು > ಬ್ಯಾಂಕ್ ಮತ್ತು ಪಾವತಿಗಳಲ್ಲಿ ಇದೆ.` }),
   },
   BANK_CHANGE_CANCELLED: {
     EN: (v) => ({ title: 'Payout account change cancelled', body: `${v.store}: the change to the account ending ${v.last4} was cancelled. Payouts stay with your current account.` }),

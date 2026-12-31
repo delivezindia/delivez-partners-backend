@@ -120,30 +120,38 @@ describe('Vault sync rules', () => {
     assert.equal(r.grossSales - r.commission - r.refunds + r.adjustments, r.netPayable);
   });
 
-  it('reads payouts page by page after the newest one stored, and keeps only its own stores', async () => {
-    const stored: unknown[] = [];
+  it('reads payouts page by page after the newest one stored, keeps only its own stores, and tells the shop of recent ones', async () => {
+    const stored: { vaultPayoutId: number }[] = [];
+    const published: { type: string; data: Record<string, unknown> }[] = [];
+    const settlement = {
+      aggregate: async () => ({ _max: { vaultPayoutId: 7 } }),
+      // payout 10 is already here (an earlier pull stored it): not stored or announced again
+      findUnique: async ({ where }: { where: { vaultPayoutId: number } }) => (where.vaultPayoutId === 10 ? { id: 'old' } : null),
+      create: async ({ data }: { data: { vaultPayoutId: number } }) => { stored.push(data); return { id: `set-${data.vaultPayoutId}` }; },
+    };
     const prisma = {
-      settlement: {
-        aggregate: async () => ({ _max: { vaultPayoutId: 7 } }),
-        createMany: async ({ data }: { data: unknown[] }) => { stored.push(...data); return { count: data.length }; },
-      },
+      settlement,
+      $transaction: async (fn: (tx: unknown) => unknown) => fn({ settlement }),
       store: { findMany: async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.filter((x) => x.startsWith('s-')).map((id) => ({ id })) },
     };
-    const pay = (id: number, merchantId: string) => ({ id, run: 'STL-1', merchantId, paidOn: '2026-12-29', utr: 'U' + id, periodFrom: '2026-12-22', periodTo: '2026-12-28', orders: 1, gross: 1000, fees: 100, refunds: 0, adjustments: 0, reserveHeld: 0, reserveReleased: 0, amount: 900 });
+    const events = { publish: async (_tx: unknown, e: { type: string; data: Record<string, unknown> }) => published.push(e) };
+    const pay = (id: number, merchantId: string, paidOn = '2026-12-29') => ({ id, run: 'STL-1', merchantId, paidOn, utr: 'U' + id, periodFrom: '2026-12-22', periodTo: '2026-12-28', orders: 1, gross: 1000, fees: 100, refunds: 0, adjustments: 0, reserveHeld: 0, reserveReleased: 0, amount: 900, bankLast4: '1122' });
     const asked: string[] = [];
-    const pages: Record<string, unknown> = { '7': { payouts: [pay(8, 's-1'), pay(9, 'other')], next: 9, more: true }, '9': { payouts: [pay(10, 's-2')], next: 10, more: false } };
+    const pages: Record<string, unknown> = { '7': { payouts: [pay(8, 's-1'), pay(9, 'other'), pay(11, 's-3', '2026-11-01')], next: 11, more: true }, '11': { payouts: [pay(10, 's-2'), pay(12, 's-2')], next: 12, more: false } };
     const fetcher = (async (url: string, init: { headers: Record<string, string> }) => {
       asked.push(url);
       assert.equal(init.headers['x-api-key'], 'k-now');
       const after = new URL(url).searchParams.get('after')!;
       return { ok: true, status: 200, json: async () => pages[after] };
     }) as unknown as typeof fetch;
-    const svc = new VaultSyncService(prisma as never);
+    const svc = new VaultSyncService(prisma as never, events as never);
     (svc as unknown as { config: unknown }).config = { url: 'https://vault.test/v1', keys: { now: 'k-now' }, hub: 'BLR-KRM', from: null };
-    const got = await svc.pullPayouts(fetcher);
-    assert.deepEqual(got, { read: 3, stored: 2 });
-    assert.deepEqual(asked.map((u) => new URL(u).searchParams.get('after')), ['7', '9']);
-    assert.deepEqual(stored.map((r) => (r as { vaultPayoutId: number }).vaultPayoutId), [8, 10]);
+    const got = await svc.pullPayouts(fetcher, new Date('2026-12-31T10:00:00Z'));
+    assert.deepEqual(got, { read: 5, stored: 3 });
+    assert.deepEqual(asked.map((u) => new URL(u).searchParams.get('after')), ['7', '11']);
+    assert.deepEqual(stored.map((r) => r.vaultPayoutId), [8, 11, 12]);
+    // an old payout (paid 1 Nov) is stored quietly; the recent ones tell the shop
+    assert.deepEqual(published.map((e) => [e.type, e.data.storeId, e.data.settlementId, e.data.amount, e.data.utr, e.data.last4]), [['payout.paid', 's-1', 'set-8', 900, 'U8', '1122'], ['payout.paid', 's-2', 'set-12', 900, 'U12', '1122']]);
   });
 
   it('a verified rider account is sent as rider.profile, the number encrypted until it leaves', () => {
@@ -181,7 +189,7 @@ describe('Vault sync rules', () => {
       assert.equal(init.headers['x-api-key'], 'k-go');
       return { ok: true, status: 200, json: async () => body };
     }) as unknown as typeof fetch;
-    const svc = new VaultSyncService(prisma as never);
+    const svc = new VaultSyncService(prisma as never, {} as never);
     (svc as unknown as { config: unknown }).config = { url: 'https://vault.test/v1', keys: { go: 'k-go' }, hub: 'BLR-KRM', from: null };
     assert.deepEqual(await svc.pullRiderReturns(fetcher, at), { read: 4, flagged: 1 });
     assert.deepEqual(updates.map((u) => [u.where.id, u.data.status]), [['b-a', 'REJECTED']]);
@@ -211,7 +219,7 @@ describe('Vault sync rules', () => {
   });
 
   it('reads the balance with the Now key; an unknown shop is not set up; Vault off is null', async () => {
-    const svc = new VaultSyncService({} as never);
+    const svc = new VaultSyncService({} as never, {} as never);
     (svc as unknown as { config: unknown }).config = null;
     assert.equal(await svc.merchantBalance('s-1'), null);
     (svc as unknown as { config: unknown }).config = { url: 'https://vault.test/v1', keys: { now: 'k-now' }, hub: 'BLR-KRM', from: null };
@@ -260,7 +268,7 @@ describe('Vault sync rules', () => {
   });
 
   it('reads one payout statement from Vault by its payout id; none is null', async () => {
-    const svc = new VaultSyncService({} as never);
+    const svc = new VaultSyncService({} as never, {} as never);
     (svc as unknown as { config: unknown }).config = { url: 'https://vault.test/v1', keys: { now: 'k-now' }, hub: 'BLR-KRM', from: null };
     const asked: string[] = [];
     const reply = (status: number, body: unknown) => (async (url: string) => (asked.push(url), { ok: status < 300, status, json: async () => body })) as unknown as typeof fetch;

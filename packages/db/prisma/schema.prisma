@@ -2206,7 +2206,9 @@ model Settlement {
 
   lines SettlementLine[]
 
-  @@unique([storeId, periodStart, periodEnd])
+  // Not unique: a shop can be paid twice for the same period (two Vault runs in a day, money that arrived late).
+  // Each Vault payout is one row, keyed by vaultPayoutId.
+  @@index([storeId, periodEnd])
   @@map("settlements")
 }
 

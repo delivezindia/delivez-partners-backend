@@ -326,7 +326,13 @@ export interface VaultPayout {
   reserveHeld: number | null;
   reserveReleased: number | null;
   amount: number;
+  /** Last 4 digits of the account Vault paid into. */
+  bankLast4?: string | null;
 }
+
+/** Only payouts paid in the last week tell the shop: a first sync of old history must not message every owner. */
+export const PAYOUT_NOTICE_DAYS = 7;
+export const payoutIsFresh = (paidOn: string, now = new Date()) => now.getTime() - Date.parse(`${paidOn}T00:00:00Z`) <= PAYOUT_NOTICE_DAYS * 86_400_000;
 
 /**
  * The settlement row Delivez Now keeps for a payout Vault made to a shop (merchantId is the store id). The reserve

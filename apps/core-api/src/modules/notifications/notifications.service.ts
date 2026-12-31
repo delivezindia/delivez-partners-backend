@@ -264,6 +264,11 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         return this.toStore(e, storeId!, ['OWNER'], { app: 'PARTNERS', code: 'BANK_CHANGE', vars: { store: await this.storeName(storeId!), last4: d.last4, when: istWhen(d.activatesAt) }, url: `/stores/${storeId}/settings?tab=bank`, tag: `bank-change-${storeId}`, offApp: OWNER_BOTH });
       case 'bank.change_cancelled':
         return this.toStore(e, storeId!, ['OWNER'], { app: 'PARTNERS', code: 'BANK_CHANGE_CANCELLED', vars: { store: await this.storeName(storeId!), last4: d.last4 }, url: `/stores/${storeId}/settings?tab=bank`, tag: `bank-change-${storeId}`, offApp: OWNER_BOTH });
+      case 'payout.paid': {
+        // The owner hears it outside the app too; accountants see it in the app.
+        const date = new Date(`${d.paidOn}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+        return this.toStore(e, storeId!, ['OWNER', 'ACCOUNTANT'], { app: 'PARTNERS', code: 'PAYOUT_PAID', vars: { store: await this.storeName(storeId!), amount: d.amount, last4: d.last4 ?? undefined, date, utr: d.utr }, url: `/stores/${storeId}/settings?tab=bank`, tag: `payout-${d.settlementId}`, offApp: OWNER_BOTH });
+      }
       case 'bank.verification_updated':
         if (d.status !== 'VERIFIED' && d.status !== 'FAILED') return;
         return this.toStore(e, storeId!, ['OWNER'], { app: 'PARTNERS', code: 'BANK_STATUS', vars: { ok: d.status === 'VERIFIED' ? 1 : 0, store: await this.storeName(storeId!) }, url: `/stores/${storeId}/settings?tab=bank`, tag: `bank-${storeId}` });
