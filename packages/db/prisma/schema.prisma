@@ -1507,6 +1507,11 @@ model Refund {
   failReason       String?
   /// A failed refund that ops tried again: the id of the new refund, so it is not counted as still owed.
   retriedAs        String?
+  /// Paid by finance another way after the gateway failed: BANK_TRANSFER | UPI, its UTR / reference, and the
+  /// Delivez bank it left (a Delivez Vault bank code, e.g. HDFC-OP). Null for gateway refunds.
+  manualMethod     String?
+  manualRef        String?
+  manualBank       String?
 
   @@map("refunds")
 }

@@ -199,7 +199,7 @@ export class VaultSyncService implements OnModuleInit, OnModuleDestroy {
       }
 
       const refunds = await this.prisma.$queryRaw<RefundRow[]>`
-        SELECT r.id, r.amount, r.reason, r."processedAt", o."orderNumber", o."storeId"
+        SELECT r.id, r.amount, r.reason, r."processedAt", o."orderNumber", o."storeId", r."manualBank", r."manualRef"
         FROM refunds r JOIN orders o ON o.id = r."orderId"
         WHERE r.status = 'PROCESSED' AND r."paymentId" IS NOT NULL AND r."processedAt" IS NOT NULL AND NOT o."isTestOrder" AND r."processedAt" >= ${utcStamp(from)}::timestamp
           AND NOT EXISTS (SELECT 1 FROM vault_sync v WHERE v.key = 'now:refund:' || r.id)

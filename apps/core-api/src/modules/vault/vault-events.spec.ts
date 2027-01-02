@@ -71,6 +71,13 @@ describe('Delivez Now and Go → Vault events', () => {
     assert.deepEqual([fee.payload?.owed, fee.payload?.held, fee.payload?.keptGst], [0, 4000, 610]);
   });
 
+  it('a refund finance paid by bank transfer tells Vault the bank it left and its UTR', () => {
+    const base = { id: 'abcdef12-0000', amount: 35000, reason: 'Paid by bank transfer', processedAt: new Date('2027-01-02T10:00:00Z'), orderNumber: 'DEL-291634', storeId: 's1' };
+    assert.equal(refundConfirmed(base).payload?.paidFrom, undefined, 'through the gateway: no bank');
+    const m = refundConfirmed({ ...base, manualBank: 'HDFC-OP', manualRef: 'HDFCN26001234' });
+    assert.deepEqual([m.payload?.paidFrom, m.payload?.utr, m.payload?.borneBy], ['HDFC-OP', 'HDFCN26001234', 'merchant']);
+  });
+
   it('a Go rider’s earning is charged to the business whose delivery it was', () => {
     const now = riderEarning({ id: 't-1', source: 'LOCAL', riderCode: 'DZR-1', earning: 4600, at, orderNumber: 'DEL-10001' }, 'BLR-KRM');
     assert.equal(now.source, 'go');

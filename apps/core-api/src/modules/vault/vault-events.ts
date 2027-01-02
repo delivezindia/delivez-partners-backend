@@ -140,6 +140,9 @@ export interface RefundRow {
   processedAt: Date;
   orderNumber: string;
   storeId: string;
+  /** Paid by finance another way: the Delivez bank it left (Vault bank code) and its UTR. */
+  manualBank?: string | null;
+  manualRef?: string | null;
 }
 
 /** Money back to the customer's card or UPI. It comes out of what was held for the shop on that order. */
@@ -149,7 +152,11 @@ export function refundConfirmed(r: RefundRow): VaultFact {
     source: 'now',
     type: 'refund.confirmed',
     occurredAt: r.processedAt,
-    payload: { business: 'now', refundId: `${r.orderNumber}-R-${r.id.slice(0, 8)}`, orderId: r.orderNumber, merchantId: r.storeId, amount: r.amount, reason: r.reason.slice(0, 100), borneBy: 'merchant' },
+    payload: {
+      business: 'now', refundId: `${r.orderNumber}-R-${r.id.slice(0, 8)}`, orderId: r.orderNumber, merchantId: r.storeId, amount: r.amount, reason: r.reason.slice(0, 100), borneBy: 'merchant',
+      // paid by bank transfer / UPI after the gateway failed: out of that Delivez bank, not the gateway
+      ...(r.manualBank ? { paidFrom: r.manualBank, utr: r.manualRef } : {}),
+    },
   };
 }
 

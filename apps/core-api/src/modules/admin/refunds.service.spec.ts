@@ -20,6 +20,7 @@ function world(rows: Row[], payment: { id: string; provider: string; providerPay
     findUnique: async ({ where }: { where: { id: string } }) => { const r = rows.find((x) => x.id === where.id); return r ? { ...r, payment, order } : null; },
     aggregate: async () => ({ _sum: { amount: rows.filter((r) => ['PROCESSED', 'INITIATED'].includes(r.status)).reduce((n, r) => n + r.amount, 0) } }),
     create: async ({ data }: { data: Partial<Row> }) => { const r = { id: `r${rows.length + 1}`, status: 'INITIATED', retriedAs: null, failReason: null, createdAt: new Date(), processedAt: null, providerRefundId: null, ...data } as Row; rows.push(r); return r; },
+    count: async () => rows.filter((r) => r.status === 'INITIATED').length,
     updateMany: async ({ where, data }: { where: { id: string; status: string; retriedAs: null }; data: Partial<Row> }) => {
       const r = rows.find((x) => x.id === where.id && x.status === where.status && x.retriedAs === null);
       if (r) Object.assign(r, data);
@@ -59,6 +60,23 @@ describe('customer refunds that need a person', () => {
     assert.equal(audits.length, 1);
     // a second try of the same failed refund is refused
     await assert.rejects(svc.retry(FIN as never, 'r1', undefined, {}), isCode('REFUND_NOT_FAILED'));
+  });
+
+  it('records a failed refund finance paid by bank transfer: done, from the named bank, the failed one settled, audited', async () => {
+    const { svc, rows, audits } = world([failed()]);
+    const out = await svc.paidManually(FIN as never, 'r1', { method: 'BANK_TRANSFER', reference: 'HDFCN26001234', note: 'Customer sent their account' }, { ip: '1.2.3.4' });
+    assert.match(out.message, /₹350\.00 for DEL-100 paid to the customer by bank transfer \(HDFCN26001234\) from HDFC-OP/);
+    const done = rows.find((r) => r.id === out.id)! as Row & { manualMethod?: string; manualRef?: string; manualBank?: string };
+    assert.deepEqual([done.status, done.paymentId, done.amount, done.manualMethod, done.manualRef, done.manualBank], ['PROCESSED', 'p1', 35000, 'BANK_TRANSFER', 'HDFCN26001234', 'HDFC-OP']);
+    assert.equal(rows[0].retriedAs, out.id);
+    assert.equal(audits.length, 1);
+    await assert.rejects(svc.paidManually(FIN as never, 'r1', { method: 'UPI', reference: 'UPI123456' }, {}), isCode('REFUND_NOT_FAILED'));
+    // another bank can be named; it is not more than is left of the payment
+    const other = world([failed()]);
+    const o2 = await other.svc.paidManually(FIN as never, 'r1', { method: 'UPI', reference: 'UPI998877', bank: 'icici-col' }, {});
+    assert.match(o2.message, /by UPI \(UPI998877\) from ICICI-COL/);
+    const over = world([failed({ amount: 35000 }), failed({ id: 'r2', status: 'PROCESSED', amount: 20000 })]);
+    await assert.rejects(over.svc.paidManually(FIN as never, 'r1', { method: 'UPI', reference: 'UPI123456' }, {}), isCode('OVER_REFUND'));
   });
 
   it('never refunds more than is left of the payment, needs an online payment, and stays inside the admin’s area', async () => {

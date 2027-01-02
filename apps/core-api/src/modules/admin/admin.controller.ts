@@ -27,6 +27,12 @@ const byStoreQuery = z.object({
   q: z.string().trim().max(80).optional(),
 });
 const retryRefundSchema = z.object({ note: z.string().trim().max(200).optional() });
+const manualRefundSchema = z.object({
+  method: z.enum(['BANK_TRANSFER', 'UPI']),
+  reference: z.string().trim().min(6, 'Enter the UTR or UPI reference').max(40).regex(/^[A-Za-z0-9/-]+$/, 'Letters, digits, / and - only'),
+  bank: z.string().trim().max(20).regex(/^[A-Za-z0-9-]*$/).optional(),
+  note: z.string().trim().max(200).optional(),
+});
 const noticeSchema = z.object({ message: z.string().trim().min(5, 'Write at least 5 characters').max(500) });
 const memberSchema = z.object({ isActive: z.boolean(), reason: z.string().trim().max(300).optional() });
 const verifySchema = z.object({
@@ -70,6 +76,19 @@ export class AdminController {
   @AdminRoles(...ROLES.VIEW_REFUNDS)
   refundsAttention(@CurrentAdmin() admin: AdminContext) {
     return this.refunds.attention(admin);
+  }
+
+  /** Record a failed refund finance paid another way (bank transfer / UPI), with its reference; audited. */
+  @Post('refunds/:refundId/paid-manually')
+  @HttpCode(200)
+  @AdminRoles(...ROLES.RETRY_REFUNDS)
+  refundPaidManually(
+    @Param('refundId', ParseUUIDPipe) refundId: string,
+    @Body(new ZodValidationPipe(manualRefundSchema)) body: z.infer<typeof manualRefundSchema>,
+    @CurrentAdmin() admin: AdminContext,
+    @Req() req: ApiRequest,
+  ) {
+    return this.refunds.paidManually(admin, refundId, body, { ip: req.ip });
   }
 
   /** Send a failed refund again (same amount, same payment); audited. */
