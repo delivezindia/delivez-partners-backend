@@ -6,11 +6,12 @@ import { OpenStateScheduler } from './open-state.scheduler';
 import { ReviewsService } from './reviews.service';
 import { SettingsService } from './settings.service';
 import { StaffService } from './staff.service';
+import { InsightsController } from './insights.controller';
 import { StoresController } from './stores.controller';
 
 @Module({
   imports: [PartnersModule, OnboardingModule, VaultModule],
-  controllers: [StoresController],
+  controllers: [StoresController, InsightsController],
   providers: [SettingsService, StaffService, OpenStateScheduler, ReviewsService],
   exports: [SettingsService],
 })

@@ -262,9 +262,9 @@ Build when the corresponding Core phase lands:
 | ~~P17 Prescriptions queue, pharmacist shifts~~ ✅ Step 11b · customer prescription upload, refills | Local app (Phase 2/3) |
 | WhatsApp onboarding bot, WhatsApp catalog toggle | WhatsApp Cloud API (Phase 3) |
 | ~~P20 Payouts (ledger, settlements, statements)~~ ✅ Delivez Vault (Dec 2026): next payout, history, statements, payout alerts, bank-change hold | Finance module (Phase 4) |
-| P21 Penalties + explanation page + dispute, SLA health widget | SLA/penalty engine (Phase 4) |
-| P22 Reviews, P23 Analytics | Real customer orders (Local, Phase 2) + `store_daily_stats` rollup |
-| P26 Support tickets | Support module (small; can be pulled earlier) |
+| ~~SLA health widget~~ ✅ Jan 2027: Insights → **Order record** — share of orders that met the time limits (accept in 3 min, ready ≤ 10 min after the promise; `slaMet` from `am-health.ts`, same as account managers), missed / declined / ready-late with the admin Store health thresholds (10 / 15 / 25 %, from 5 orders) and what to do, and the orders that counted against the shop with the reason (`stores/store-record.ts`, tests `store-record.spec.ts` 5). No money involved. · P21 Penalties (amounts, daily cap, explanation page, dispute) | **Decision needed:** penalty amounts and rules — the approved Order SLA (27 Oct 2026) has no fines, only "counts on the store record". Schema ready (`penalties`, `penalty_disputes`) |
+| ~~P22 Reviews~~ ✅ L7 (Partners → Ratings) · ~~P23 Analytics~~ ✅ Jan 2027: Partners → **Insights** (`GET /v1/partners/stores/:id/insights?days=7|30|90`, owners / managers / accountants; not for labs) — sales, orders, average order and completion against the period before, sales by day, busy hours (India time), best sellers, prep time and on-time share against the promised prep, time to accept, delivery vs pickup, rating. Same rules as the dashboard sales card (sold = handed over; sale = order total before discounts; live servers leave out test orders); impossible timestamps are left out of the averages. Worked out from the orders on request — a `store_daily_stats` rollup only if 90 days gets slow. Tests: `insights.spec.ts` (9) | Real customer orders (Local, Phase 2) |
+| ~~P26 Support tickets~~ ✅ see Help & support (P26) above | — |
 | Real rider data on order cards | Rider app (Phase 5) — UI already built in Step 11 |
 | AI prep badge, risk alerts, AI settings | Phase 6 |
 

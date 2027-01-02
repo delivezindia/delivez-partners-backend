@@ -3,7 +3,7 @@
 Generated from the route decorators by `apps/core-api/src/common/access-matrix.spec.ts`; do not edit by hand.
 After changing who can call a route, run `UPDATE_ACCESS_MATRIX=1 pnpm --filter @delivez/core-api test` and commit this file.
 
-367 routes: 26 public, 148 admin console, 114 shop (checked per shop and role), the rest for one signed-in app (customer, rider, partner) or any signed-in user.
+368 routes: 26 public, 148 admin console, 115 shop (checked per shop and role), the rest for one signed-in app (customer, rider, partner) or any signed-in user.
 
 ## Admin role groups
 
@@ -294,6 +294,7 @@ After changing who can call a route, run `UPDATE_ACCESS_MATRIX=1 pnpm --filter @
 | POST | `/v1/partners/stores/:storeId/holidays` | PARTNERS: MANAGER, OWNER | StoresController.addHoliday |
 | DELETE | `/v1/partners/stores/:storeId/holidays/:holidayId` | PARTNERS: MANAGER, OWNER | StoresController.removeHoliday |
 | GET | `/v1/partners/stores/:storeId/ifsc/:code` | PARTNERS: ACCOUNTANT, MANAGER, OWNER | OnboardingController.ifscLookup |
+| GET | `/v1/partners/stores/:storeId/insights` | PARTNERS: ACCOUNTANT, MANAGER, OWNER | InsightsController.insights |
 | GET | `/v1/partners/stores/:storeId/inventory` | PARTNERS: MANAGER, OWNER, PHARMACIST | CatalogController.inventoryList |
 | GET | `/v1/partners/stores/:storeId/inventory/expiry.csv` | PARTNERS: MANAGER, OWNER, PHARMACIST | CatalogController.expiryCsv |
 | GET | `/v1/partners/stores/:storeId/lab-bookings` | PARTNERS: COUNTER_STAFF, MANAGER, OWNER | PartnerLabBookingsController.list |

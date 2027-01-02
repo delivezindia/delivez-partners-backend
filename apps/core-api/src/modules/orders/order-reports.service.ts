@@ -6,7 +6,7 @@ import { gstBill, isGstin } from './gst';
 
 /** Handed over or collected: counts as a sale for the store. */
 export const SOLD: OrderStatus[] = ['PICKED_UP', 'OUT_FOR_DELIVERY', 'ARRIVED', 'DELIVERED', 'COMPLETED'];
-const CANCELLED: OrderStatus[] = ['CANCELLED', 'DELIVERY_FAILED', 'REFUNDED'];
+export const CANCELLED: OrderStatus[] = ['CANCELLED', 'DELIVERY_FAILED', 'REFUNDED'];
 const IST_MS = 5.5 * 3600_000;
 
 /** Midnight IST, `daysBack` days before today. */
