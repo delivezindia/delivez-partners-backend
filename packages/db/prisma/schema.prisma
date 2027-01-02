@@ -159,6 +159,10 @@ model Session {
   user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   app              AppId
   refreshTokenHash String    @unique
+  /// The token this one replaced, accepted once more for a minute after rotatedAt: a refresh whose answer never
+  /// reached the browser (tab closed or reloaded mid-request) must not log the person out.
+  prevRefreshTokenHash String?
+  rotatedAt        DateTime?
   deviceInfo       Json?
   ip               String?
   expiresAt        DateTime
@@ -166,6 +170,7 @@ model Session {
   createdAt        DateTime  @default(now())
 
   @@index([userId, app])
+  @@index([prevRefreshTokenHash])
   @@map("sessions")
 }
 

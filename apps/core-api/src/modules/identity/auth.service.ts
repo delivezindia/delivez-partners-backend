@@ -8,6 +8,9 @@ import { EventBus } from '../../events/event-bus.service';
 import { ACCESS_TTL_SECONDS, REFRESH_TTL_DAYS, TokenService } from './token.service';
 import { revokedSessionKey } from './auth.guard';
 
+/** How long the refresh token a rotation replaced still works, once (see refresh). */
+export const REFRESH_GRACE_MS = 60_000;
+
 export interface ClientInfo {
   ip?: string;
   userAgent?: string;
@@ -113,19 +116,32 @@ export class AuthService {
     };
   }
 
-  /** Rotates the refresh token: the old one stops working immediately. */
-  async refresh(refreshToken: string) {
-    const session = await this.prisma.session.findUnique({
-      where: { refreshTokenHash: this.tokens.hashRefresh(refreshToken) },
-      include: { user: true },
-    });
-    if (!session || session.revokedAt || session.expiresAt < new Date() || session.user.status !== 'ACTIVE') {
+  /**
+   * Rotates the refresh token. The one it replaced works once more for REFRESH_GRACE_MS: when a tab is closed or
+   * reloaded while a refresh is on its way, the server has rotated but the browser never got the new token, and that
+   * must not log the person out. A reuse later than that, or a second one, is refused.
+   */
+  async refresh(refreshToken: string, now = new Date()) {
+    const hash = this.tokens.hashRefresh(refreshToken);
+    let session = await this.prisma.session.findUnique({ where: { refreshTokenHash: hash }, include: { user: true } });
+    let grace = false;
+    if (!session) {
+      session = await this.prisma.session.findFirst({
+        where: { prevRefreshTokenHash: hash, rotatedAt: { gt: new Date(now.getTime() - REFRESH_GRACE_MS) } },
+        include: { user: true },
+      });
+      grace = !!session;
+    }
+    if (!session || session.revokedAt || session.expiresAt < now || session.user.status !== 'ACTIVE') {
       throw new ApiError(HttpStatus.UNAUTHORIZED, 'REFRESH_INVALID', 'Session expired. Please log in again.');
     }
     const next = this.tokens.newRefreshToken();
     const rotated = await this.prisma.session.updateMany({
-      where: { id: session.id, refreshTokenHash: session.refreshTokenHash },
-      data: { refreshTokenHash: next.hash },
+      where: grace
+        ? { id: session.id, refreshTokenHash: session.refreshTokenHash, prevRefreshTokenHash: hash }
+        : { id: session.id, refreshTokenHash: session.refreshTokenHash },
+      // After a grace reuse the old token is spent for good; a normal rotation opens a new minute for the one replaced.
+      data: grace ? { refreshTokenHash: next.hash, prevRefreshTokenHash: null, rotatedAt: null } : { refreshTokenHash: next.hash, prevRefreshTokenHash: hash, rotatedAt: now },
     });
     if (rotated.count === 0) {
       throw new ApiError(HttpStatus.UNAUTHORIZED, 'REFRESH_INVALID', 'Session expired. Please log in again.');
