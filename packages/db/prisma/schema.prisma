@@ -2789,3 +2789,30 @@ model OneCallback {
   @@index([status, nextAt])
   @@map("one_callbacks")
 }
+
+/// Unexpected errors from the API and the web apps, grouped: the same error again only raises `count` and
+/// `lastSeenAt`. Messages are scrubbed (numbers, emails, tokens, query strings) before they are stored.
+/// Admin → System → App errors lists them; an error marked fixed opens again if it comes back.
+model AppError {
+  id                String    @id @default(uuid())
+  /// API · PARTNERS · ADMIN · LOCAL · RIDER
+  source            String
+  fingerprint       String    @unique
+  /// Error name and message, e.g. "TypeError: Cannot read properties of undefined (reading 'lat')"
+  message           String
+  stack             String?
+  /// API route ("POST /v1/local/orders") or app page ("/stores/:id/orders")
+  where             String?
+  /// The build it happened on (commit), when known.
+  release           String?
+  count             Int       @default(1)
+  firstSeenAt       DateTime  @default(now())
+  lastSeenAt        DateTime  @default(now())
+  lastCorrelationId String?
+  userAgent         String?
+  resolvedAt        DateTime?
+  resolvedBy        String?
+
+  @@index([resolvedAt, lastSeenAt])
+  @@map("app_errors")
+}

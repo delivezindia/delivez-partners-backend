@@ -20,6 +20,7 @@ const PUBLIC: Record<string, string> = {
   'POST /v1/auth/otp/verify': 'login: checks the code',
   'POST /v1/auth/refresh': 'the refresh token in the body is the credential',
   'GET /v1/health': 'uptime checks',
+  'POST /v1/client-errors': 'web apps report crashes, even on the login screen; scrubbed, 20 a minute per address, 120 writes a minute',
   'GET /v1/i18n/languages': 'app texts',
   'GET /v1/i18n/:code': 'app texts',
   'GET /v1/geo/cities': 'cities Delivez serves',

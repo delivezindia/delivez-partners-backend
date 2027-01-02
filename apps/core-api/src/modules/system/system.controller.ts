@@ -95,6 +95,8 @@ export class SystemController {
     else if (prod && !BUILD.builtAt) add('warn', 'Version', "Can't tell which commit the running code was built from — run ./deploy/backend/update.sh once");
     const derived = ['FILE_URL_SECRET', 'OTP_PEPPER'].filter((k) => !process.env[k]);
     if (prod && derived.length) add('warn', 'Secrets', `${derived.join(' and ')} not set in .env — using values derived from JWT_PRIVATE_KEY. Set your own (openssl rand -hex 32).`);
+    const newErrors = dbOk ? await this.prisma.appError.count({ where: { resolvedAt: null, lastSeenAt: { gte: since } } }) : 0;
+    add(newErrors ? 'warn' : 'ok', 'App errors', newErrors ? `${newErrors} error${newErrors === 1 ? '' : 's'} not marked fixed seen in the last 24 hours — see App errors below` : 'No new errors in the last 24 hours');
 
     return {
       overall: checks.some((c) => c.level === 'error') ? 'error' : checks.some((c) => c.level === 'warn') ? 'warn' : 'ok',

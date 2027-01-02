@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { HttpStatus, Logger, type ArgumentsHost } from '@nestjs/common';
 import { ApiError, ApiExceptionFilter } from './api-exception.filter';
+import { setErrorSink, type ErrorReport } from './error-log';
 
 /** Runs the filter on one exception and returns the status and error body it sent. */
 function send(exception: unknown) {
@@ -32,5 +33,21 @@ describe('ApiExceptionFilter', () => {
     Logger.overrideLogger(false);
     assert.deepEqual(send(new Error('boom')), { status: 500, code: 'INTERNAL_ERROR', message: 'Something went wrong' });
     assert.equal(send(Object.assign(new Error('upstream'), { status: 502 })).status, 500);
+  });
+
+  it('sends server errors to the error log, not refusals', async () => {
+    Logger.overrideLogger(false);
+    const got: ErrorReport[] = [];
+    setErrorSink(async (r) => { got.push(r); });
+    try {
+      send(new Error('boom'));
+      send(new ApiError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Not found'));
+      send(new ApiError(HttpStatus.CONFLICT, 'CART_CHANGED', 'Some items changed'));
+      send(new ApiError(HttpStatus.SERVICE_UNAVAILABLE, 'VAULT_DOWN', 'Vault is not answering'));
+    } finally {
+      setErrorSink(null);
+    }
+    assert.deepEqual(got.map((r) => [r.source, r.message]), [['API', 'Error: boom'], ['API', 'ApiError: Vault is not answering']]);
+    assert.equal(got[0].correlationId, 'req_test');
   });
 });

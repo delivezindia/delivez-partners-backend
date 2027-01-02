@@ -1,4 +1,5 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import { reportError } from './error-log';
 import type { Request, Response } from 'express';
 
 // Error contract (plan §13.1): { error: { code, message, details, correlationId } }
@@ -54,6 +55,19 @@ export class ApiExceptionFilter implements ExceptionFilter {
       message = known?.message ?? 'The request could not be processed';
     } else {
       this.logger.error(exception instanceof Error ? exception.stack : String(exception), req.correlationId);
+    }
+
+    // Unexpected failures go to the error log (Admin → System → App errors); expected refusals (4xx) don't.
+    if (status >= 500) {
+      const err = exception instanceof Error ? exception : null;
+      reportError({
+        source: 'API',
+        message: err ? `${err.name}: ${err.message}` : String(exception),
+        stack: err?.stack,
+        where: `${req.method} ${(req as { route?: { path?: string } }).route?.path ?? req.path}`,
+        correlationId: req.correlationId,
+        userAgent: req.headers?.['user-agent'] as string | undefined,
+      });
     }
 
     res.status(status).json({ error: { code, message, details, correlationId: req.correlationId } });

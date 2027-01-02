@@ -3,7 +3,7 @@
 Generated from the route decorators by `apps/core-api/src/common/access-matrix.spec.ts`; do not edit by hand.
 After changing who can call a route, run `UPDATE_ACCESS_MATRIX=1 pnpm --filter @delivez/core-api test` and commit this file.
 
-363 routes: 25 public, 145 admin console, 114 shop (checked per shop and role), the rest for one signed-in app (customer, rider, partner) or any signed-in user.
+367 routes: 26 public, 148 admin console, 114 shop (checked per shop and role), the rest for one signed-in app (customer, rider, partner) or any signed-in user.
 
 ## Admin role groups
 
@@ -35,8 +35,8 @@ After changing who can call a route, run `UPDATE_ACCESS_MATRIX=1 pnpm --filter @
 
 | Role | Read (GET) | Change |
 |---|--:|--:|
-| FOUNDER | 52 | 80 |
-| HEAD_OF_OPS | 52 | 77 |
+| FOUNDER | 53 | 82 |
+| HEAD_OF_OPS | 53 | 79 |
 | REGIONAL_HEAD | 44 | 64 |
 | CITY_OPS | 41 | 51 |
 | COMPLIANCE | 44 | 24 |
@@ -47,10 +47,10 @@ After changing who can call a route, run `UPDATE_ACCESS_MATRIX=1 pnpm --filter @
 | AUDITOR | 46 | 0 |
 | ACCOUNT_MANAGER | 6 | 8 |
 | DISPATCHER | 8 | 3 |
-| ZONE_HEAD | 43 | 70 |
-| STATE_HEAD | 43 | 69 |
-| DISTRICT_MANAGER | 43 | 66 |
-| AREA_MANAGER | 42 | 45 |
+| ZONE_HEAD | 44 | 72 |
+| STATE_HEAD | 44 | 71 |
+| DISTRICT_MANAGER | 44 | 68 |
+| AREA_MANAGER | 43 | 47 |
 | PINCODE_EXECUTIVE | 40 | 29 |
 
 ## Every route
@@ -190,6 +190,9 @@ After changing who can call a route, run `UPDATE_ACCESS_MATRIX=1 pnpm --filter @
 | POST | `/v1/admin/support/tickets/:id/assign` | ADMIN: **SUPPORT** | AdminSupportController.assign |
 | POST | `/v1/admin/support/tickets/:id/messages` | ADMIN: **SUPPORT** | AdminSupportController.reply |
 | POST | `/v1/admin/support/tickets/:id/status` | ADMIN: **SUPPORT** | AdminSupportController.status |
+| GET | `/v1/admin/system/errors` | ADMIN: **MANAGE_TEAM** | AdminErrorsController.list |
+| POST | `/v1/admin/system/errors/:id/reopen` | ADMIN: **MANAGE_TEAM** | AdminErrorsController.reopen |
+| POST | `/v1/admin/system/errors/:id/resolve` | ADMIN: **MANAGE_TEAM** | AdminErrorsController.resolve |
 | POST | `/v1/admin/system/push-check` | ADMIN: **MANAGE_TEAM** | SystemController.pushCheck |
 | GET | `/v1/admin/system/status` | ADMIN: **MANAGE_TEAM** | SystemController.status |
 | POST | `/v1/admin/tasks/:id/assign` | ADMIN: **OPERATE_STORES** | AdminOrdersController.assign |
@@ -205,6 +208,7 @@ After changing who can call a route, run `UPDATE_ACCESS_MATRIX=1 pnpm --filter @
 | POST | `/v1/auth/otp/request` | Public | AuthController.requestOtp |
 | POST | `/v1/auth/otp/verify` | Public | AuthController.verifyOtp |
 | POST | `/v1/auth/refresh` | Public | AuthController.refresh |
+| POST | `/v1/client-errors` | Public | ClientErrorsController.report |
 | POST | `/v1/dev/dispatch/riders` | ADMIN: **OPERATE_STORES** | DevDispatchController.riders |
 | POST | `/v1/dev/dispatch/tick` | ADMIN: **OPERATE_STORES** | DevDispatchController.tick |
 | POST | `/v1/dev/stores/:storeId/digests/run` | PARTNERS: MANAGER, OWNER | DevDigestsController.run |
