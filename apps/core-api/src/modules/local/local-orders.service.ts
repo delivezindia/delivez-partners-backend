@@ -4,7 +4,7 @@ import { ApiError } from '../../common/api-exception.filter';
 import { haversineKm } from '../../common/geo';
 import { EventBus } from '../../events/event-bus.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { OrderStateService } from '../orders/order-state.service';
+import { customerEta, OrderStateService } from '../orders/order-state.service';
 import { DEFAULT_MAX_QTY, DELIVERY_FEE, OrdersService, type ItemInput } from '../orders/orders.service';
 import { LocalAccountService } from './local-account.service';
 import { PaymentsService } from '../payments/payments.service';
@@ -453,7 +453,7 @@ export class LocalOrdersService {
       payment: { mode: o.paymentMode, status: o.paymentStatus },
       // The rider asks for this at the door.
       codes: active && o.status !== 'DRAFT' && o.fulfilmentType === 'DELIVERY' ? { delivery: o.deliveryOtp } : null,
-      etaAt: o.status === 'DRAFT' ? null : (o.currentEtaAt ?? o.promisedDeliveryAt),
+      etaAt: customerEta(o),
       placedAt: o.placedAt ?? o.createdAt,
       deliveredAt: o.deliveredAt ?? o.completedAt,
       canCancel: ['DRAFT', 'PLACED', 'AWAITING_RX_REVIEW'].includes(o.status),

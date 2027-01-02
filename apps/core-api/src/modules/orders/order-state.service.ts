@@ -56,6 +56,24 @@ const ERROR_STATUS = {
 
 /** Rough rider travel time until dispatch provides a real ETA. */
 export const travelMinutes = (km: number | null | undefined) => Math.ceil((km ?? 3) * 3) + 5;
+/** Minutes the customer is told are left once the rider has the order but the planned time has passed. */
+export const LATE_LEFT_MINUTES = 5;
+const STILL_COMING = ['PLACED', 'AWAITING_RX_REVIEW', 'ACCEPTED', 'PREPARING', 'READY_SOON', 'READY', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'ARRIVED'];
+
+/**
+ * The arrival time the customer sees: the planned one, or, once that has passed on an order still on its way, a fresh
+ * estimate (the ride still to come, or a few minutes once the rider has it), so the app never shows a time gone by.
+ */
+export function customerEta(
+  o: { status: string; fulfilmentType: string; currentEtaAt: Date | null; promisedDeliveryAt: Date | null; deliveryDistanceKm: number | null; pickedUpAt: Date | null },
+  now = new Date(),
+): Date | null {
+  if (o.status === 'DRAFT') return null;
+  const planned = o.currentEtaAt ?? o.promisedDeliveryAt;
+  if (!planned || !STILL_COMING.includes(o.status) || planned > now) return planned;
+  if (o.fulfilmentType !== 'DELIVERY') return now;
+  return addMin(now, o.pickedUpAt ? LATE_LEFT_MINUTES : travelMinutes(o.deliveryDistanceKm));
+}
 
 type OrderForTransition = Prisma.OrderGetPayload<{ include: { items: true; deliveryTask: true; store: true } }>;
 
@@ -130,6 +148,8 @@ export class OrderStateService {
           break;
         case 'HANDOVER':
           data.pickedUpAt = now;
+          // The ride starts now: the arrival time follows the real pickup, not the one planned at ready.
+          if (order.fulfilmentType === 'DELIVERY') data.currentEtaAt = addMin(now, travelMinutes(order.deliveryDistanceKm));
           await this.sell(tx, order, actor);
           if (order.deliveryTask) await this.setTask(tx, order.deliveryTask, 'PICKED_UP', { pickedUpAt: now, handoverVerifiedBy: opts.verifiedBy ?? 'MANUAL', waitingBilledMin: billedWaitMinutes(order.deliveryTask, now) }, actor.kind);
           eventData.verifiedBy = opts.verifiedBy ?? 'MANUAL';
