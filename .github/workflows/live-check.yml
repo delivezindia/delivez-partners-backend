@@ -1,0 +1,71 @@
+# Published to delivez-partners-backend as .github/workflows/live-check.yml (by scripts/split-repos.mjs).
+# Every 15 minutes: checks every live Delivez site with scripts/live-check.mjs (read-only GETs and an HTTPS handshake).
+# A site that is down opens one "Live site down" issue (GitHub emails the people watching the repo). The issue gets
+# a comment when what's down changes, and is closed when everything answers again. Warnings (slow, certificate
+# renewing soon, the server running older code than GitHub) only show in the run's summary.
+name: Live sites
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: live-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/live-check.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check every live site
+        id: check
+        continue-on-error: true
+        env:
+          EXPECT_COMMIT: ${{ github.sha }}
+        run: node scripts/live-check.mjs --report "$RUNNER_TEMP/live.md"
+      - name: Show the results
+        if: always()
+        run: cat "$RUNNER_TEMP/live.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Open, update or close the "Live site down" issue
+        if: always()
+        uses: actions/github-script@v7
+        env:
+          DOWN: ${{ steps.check.outcome == 'failure' }}
+        with:
+          script: |
+            const fs = require('fs');
+            const report = fs.readFileSync(process.env.RUNNER_TEMP + '/live.md', 'utf8');
+            const down = process.env.DOWN === 'true';
+            const { owner, repo } = context.repo;
+            const run = process.env.GITHUB_SERVER_URL + '/' + owner + '/' + repo + '/actions/runs/' + context.runId;
+            const body = report + '\n[Check run](' + run + ')';
+            const headline = report.split('\n')[0];
+            const open = (await github.rest.issues.listForRepo({ owner, repo, state: 'open', labels: 'live-down', per_page: 5 })).data;
+            const issue = open[0];
+            if (down && !issue) {
+              await github.rest.issues.create({ owner, repo, labels: ['live-down'], title: 'Live site down: ' + headline.replace(/^\*\*[^*]+\*\* — /, ''), body });
+            } else if (down && issue) {
+              // Comment only when what's down changes, not every 15 minutes.
+              const comments = (await github.rest.issues.listComments({ owner, repo, issue_number: issue.number, per_page: 100 })).data;
+              const last = comments.length ? comments[comments.length - 1].body : issue.body;
+              if (last.split('\n')[0] !== headline) await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body });
+            } else if (!down && issue) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: 'Back up.\n\n' + body });
+              await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: 'closed' });
+            }
+      - name: Fail the run when a site is down
+        if: steps.check.outcome == 'failure'
+        run: exit 1
